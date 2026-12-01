@@ -65,7 +65,7 @@
           <div class="linkout">
             <div>
               <p class="label">CourtConnect technical document (PDF)</p>
-              <p class="url">Draft, 15 pages: design, implementation, SQL, user guide</p>
+              <p class="url">10 pages: schema, business rules, implementation and SQL, testing, screenshots</p>
             </div>
             <a class="btn" href="docs/CourtConnect-Technical.pdf">Download PDF</a>
           </div>
@@ -322,7 +322,7 @@ RETURNING reservation_id</code></pre>
           </ul>
 
           <h3>Sample data</h3>
-          <p><code>api/scripts/build-seed.mjs</code> writes the sample data from <code>js/facilities.js</code>. A typical run creates 47 facilities across 6 venues with 390 weekly bookable windows, 56 users (two demo log-ins plus sample students and club contacts), 4 organizations, 20 club events, about 500 reservations over the past and coming week, and the penalties for the sample no-shows. Dates are relative to the day the seed runs, so the schedule always has realistic activity, and a seeded random generator makes the same day produce the same bookings every time. Only the demo accounts can log in; every other seeded account gets a random password.</p>
+          <p><code>api/scripts/build-seed.mjs</code> writes the sample data from <code>js/facilities.js</code>. A typical run creates 28 facilities across 5 venues with 236 weekly bookable windows, 56 users (two demo log-ins plus sample students and club contacts), 4 organizations, 20 club events, about 500 reservations over the past and coming week, and the penalties for the sample no-shows. Dates are relative to the day the seed runs, so the schedule always has realistic activity, and a seeded random generator makes the same day produce the same bookings every time. Only the demo accounts can log in; every other seeded account gets a random password.</p>
         </section>
 
         <section id="testing">
@@ -375,7 +375,7 @@ RETURNING reservation_id</code></pre>
         <section id="limits">
           <h2>Limitations &amp; future work</h2>
           <ul>
-            <li><strong>Fixed 2-hour slots.</strong> Every space uses the same 2-hour slots. Shorter sessions often make more sense, for example 1 hour for pool lanes and weight areas. That would mean a slot length per facility in <code>js/facilities.js</code>; the database already stores exact start and end times, so the tables wouldn't change.</li>
+            <li><strong>Fixed 2-hour slots.</strong> Every space uses the same 2-hour slots. Shorter sessions often make more sense, for example 1 hour for pool lanes and racquetball courts. That would mean a slot length per facility in <code>js/facilities.js</code>; the database already stores exact start and end times, so the tables wouldn't change.</li>
             <li><strong>No admin or club screens yet.</strong> Club events and organizations come from the seed data. A club view for posting events and an admin view for managing facilities, lifting bans and reviewing penalties are next.</li>
             <li><strong>No-shows are processed when the student returns.</strong> A missed booking becomes a no-show the next time that student opens the app, which is enough to enforce the rules but leaves reports out of date until then. A scheduled Worker could process them every hour.</li>
             <li><strong>Email isn't verified.</strong> Anyone can sign up with an @sdsu.edu address or RedID that isn't taken yet. Production would verify the email or use SDSU single sign-on.</li>
@@ -386,14 +386,25 @@ RETURNING reservation_id</code></pre>
 
         <section id="screens">
           <h2>Screenshots</h2>
+          <p>Taken from the booking page running against the local database with the seed data. Click any screenshot to open it full size.</p>
           <div class="split">
             <figure>
-              <a href="images/BookingScreenshot.png" target="_blank" rel="noopener"><img class="diagram" src="images/BookingScreenshot.png" alt="The Reserve a space screen for the Aztec Recreation Center, showing a week of days to pick from and each court's 2-hour slots marked Booked, Open, Walk-up or Ended" width="2290" height="1666" loading="lazy"></a>
-              <figcaption>Making a reservation.</figcaption>
+              <a href="images/booking-signup.png" target="_blank" rel="noopener"><img class="diagram" src="images/booking-signup.png" alt="The Create your account screen: full name, RedID, SDSU email and password fields next to the booking rules, with step 1 of 3 highlighted" width="1440" height="1000" loading="lazy"></a>
+              <figcaption>1. Sign up with a RedID and an @sdsu.edu email.</figcaption>
             </figure>
             <figure>
-              <div class="placeholder" role="img" aria-label="App screenshot placeholder"><strong>Screenshot</strong><span>Check-in or admin view.</span></div>
-              <figcaption>Checking in.</figcaption>
+              <a href="images/booking-quiz.png" target="_blank" rel="noopener"><img class="diagram" src="images/booking-quiz.png" alt="The safety quiz: three multiple-choice questions on check-in, no-shows and walk-up hours, with the correct answers selected" width="1440" height="1000" loading="lazy"></a>
+              <figcaption>2. Pass the three-question safety quiz, checked on the server.</figcaption>
+            </figure>
+          </div>
+          <div class="split">
+            <figure>
+              <a href="images/booking-pick.png" target="_blank" rel="noopener"><img class="diagram" src="images/booking-pick.png" alt="The Aztec Recreation Center schedule for Tuesday: each court's 2-hour slots marked Open, Taken, Walk-up or Event, with Court 1 at 3 pm picked and a Lock it in button in the side panel" width="1440" height="1000" loading="lazy"></a>
+              <figcaption>3. Pick an open slot. Taken slots, walk-up hours and club events can't be booked.</figcaption>
+            </figure>
+            <figure>
+              <a href="images/booking-check-in.png" target="_blank" rel="noopener"><img class="diagram" src="images/booking-check-in.png" alt="The schedule with a Time to check in card for Court 1, 5 pm to 7 pm, showing how long check-in stays open and a Check in button" width="1440" height="1000" loading="lazy"></a>
+              <figcaption>4. Check in from 15 minutes before the slot until it ends, or it counts as a no-show.</figcaption>
             </figure>
           </div>
         </section>

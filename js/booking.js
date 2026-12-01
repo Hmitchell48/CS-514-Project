@@ -31,10 +31,7 @@
     { id: "all", label: "All" },
     { id: "courts", label: "Courts", words: "court gym indoor hoops" },
     { id: "pools", label: "Pools", words: "pool swim swimming lap aquatics water" },
-    { id: "fields", label: "Fields", words: "field turf outdoor soccer football frisbee spikeball lacrosse rugby" },
-    { id: "climbing", label: "Climbing", words: "climb climbing wall boulder bouldering" },
-    { id: "studios", label: "Studios", words: "studio dance yoga mat group fitness" },
-    { id: "lanes", label: "Bowling & table tennis", words: "bowl bowling lane ping pong" }
+    { id: "fields", label: "Fields", words: "field turf outdoor soccer football frisbee spikeball lacrosse rugby" }
   ];
   var KIND_WORDS = {};
   KINDS.forEach(function (kind) {

@@ -46,6 +46,10 @@
   // whole space. `kind` drives the type filter on the booking page.
   // SDSU doesn't publish how many tennis or racquetball courts there are, so
   // those counts need confirming. The ARC has 6 courts; the numbering is ours.
+  // Only spaces students can actually reserve belong here. Left out on purpose:
+  // Aztec Lanes (bowling and table tennis are pay-per-game at the counter), the
+  // ARC studios (they run the group fitness class schedule), and the climbing
+  // walls and weight and cardio floors (staffed drop-in only).
   function numbered(id, name, detail, kind, count) {
     var spaces = [];
     for (var i = 1; i <= count; i++) {
@@ -53,8 +57,6 @@
     }
     return spaces;
   }
-
-  var CLIMBING_HOURS = [[13, 18], [14, 21], [10, 21], [14, 21], [14, 21], [13, 18], [13, 18]];
 
   var VENUES = [
     {
@@ -64,12 +66,7 @@
       hours: [[8, 24], [5.5, 25], [5.5, 25], [5.5, 25], [5.5, 24], [5.5, 24], [8, 24]],
       spaces: numbered("arc-court", "Court", "Basketball, volleyball, futsal", "courts", 4).concat([
         { id: "arc-court-5", name: "Court 5", detail: "Pickleball, badminton", kind: "courts" },
-        { id: "arc-court-6", name: "Court 6", detail: "Pickleball, badminton", kind: "courts" },
-        { id: "arc-climbing-wall", name: "Climbing wall", detail: "41 ft, top rope and auto belay", kind: "climbing", spots: 13, hours: CLIMBING_HOURS },
-        { id: "arc-bouldering-wall", name: "Bouldering wall", detail: "12 ft, 30 routes", kind: "climbing", spots: 12, hours: CLIMBING_HOURS },
-        { id: "arc-mat-studio", name: "Mat Studio", detail: "Group bookings", kind: "studios" },
-        { id: "arc-mckenzie-studio", name: "McKenzie Studio", detail: "Group bookings", kind: "studios" },
-        { id: "arc-yoga-studio", name: "Yoga Studio", detail: "Group bookings", kind: "studios" }
+        { id: "arc-court-6", name: "Court 6", detail: "Pickleball, badminton", kind: "courts" }
       ])
     },
     {
@@ -95,15 +92,6 @@
       location: "West side of Peterson Gymnasium",
       hours: [null, [12, 18], [12, 18], [12, 18], [12, 18], null, null],
       spaces: numbered("pg-racquetball", "Racquetball court", "Racquetball", "courts", 6)
-    },
-    {
-      id: "lanes",
-      name: "Aztec Lanes",
-      location: "Conrad Prebys Aztec Student Union",
-      hours: [[11, 22], [10, 22], [10, 22], [10, 22], [10, 24], [10, 24], [11, 24]],
-      spaces: numbered("lanes-bowling", "Bowling lane", "Bowling", "lanes", 12).concat(
-        numbered("lanes-table-tennis", "Table tennis", "Table tennis", "lanes", 2)
-      )
     },
     {
       id: "fields",

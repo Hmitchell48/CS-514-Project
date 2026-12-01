@@ -120,9 +120,7 @@ function typeOf(space) {
   var id = space.id;
   if (/field/.test(id)) return "field";
   if (/^aq-/.test(id)) return "pool";
-  if (/studio/.test(id)) return "studio";
-  if (/^arc-court-|north-court|south-court|racquetball|tennis/.test(id)) return "court";
-  if (/cardio|weight|olympic|turf|fit-zone|^express-|track|aztrack|mat-room/.test(id)) return "gym";
+  if (/^arc-court-|racquetball|tennis/.test(id)) return "court";
   return "other";
 }
 

@@ -1,6 +1,6 @@
 # CourtConnect
 
-A campus app that lets SDSU students reserve any athletic space (courts, fields, pool lanes, gyms). CS 514 group project.
+A campus app that lets SDSU students reserve courts, fields and pool lanes across campus. Spaces that run on a class schedule or are drop-in only (studios, weight room, climbing wall, bowling) are left out on purpose. CS 514 group project.
 
 This repo holds the project website. Plain HTML, CSS and JavaScript: no framework, no build step.
 

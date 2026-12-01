@@ -63,19 +63,47 @@
             </div>
             <a class="btn" href="https://github.com/Hmitchell48/CS-514-Project">Open repository</a>
           </div>
-          <div class="todo"><p><strong>[TODO: repo contents]</strong> Summarize what's in the repository: the database scripts, the application code, and this website. Update the link if the app code lives in a separate repo.</p></div>
+          <p>Everything lives in one repository: the database scripts, the API, the booking page and this website.</p>
+          <div class="table-wrap">
+            <table class="data">
+              <thead><tr><th scope="col">Path</th><th scope="col">What it is</th></tr></thead>
+              <tbody>
+                <tr><td><code>api/schema.sql</code></td><td>The DDL: all seven tables, their CHECK constraints, foreign keys and indexes.</td></tr>
+                <tr><td><code>api/src/index.js</code></td><td>The API, a Cloudflare Worker. Sign-up, log-in, the safety quiz, the day schedule, reserving, cancelling, check-in and no-show processing, with every SQL query it runs.</td></tr>
+                <tr><td><code>api/scripts/build-seed.mjs</code></td><td>Generates the sample data: facilities and their bookable windows, demo accounts, students, club events and a week of reservations.</td></tr>
+                <tr><td><code>api/test/api-test.mjs</code></td><td>36 automated tests of the API and the database constraints.</td></tr>
+                <tr><td><code>js/facilities.js</code></td><td>The facility list, hours and booking rules. The booking page, the API and the seed script all read this one file.</td></tr>
+                <tr><td><code>js/booking.js</code>, <code>book.html</code></td><td>The booking page: sign-up, quiz, the schedule, reserving and check-in.</td></tr>
+                <tr><td>The other <code>.html</code> files, <code>css/</code>, <code>images/</code>, <code>docs/</code></td><td>This project website and the technical PDF.</td></tr>
+              </tbody>
+            </table>
+          </div>
         </section>
 
         <section id="run">
           <h2>Running it</h2>
-          <div class="todo">
-            <p><strong>[TODO: executable]</strong> Link the executable or build, and list the steps to set up the database and start the app, for example:</p>
-            <ul>
-              <li>Required software and versions</li>
-              <li>How to create the schema and load sample data</li>
-              <li>How to launch the app</li>
-            </ul>
+          <p>CourtConnect is a web app, so there's nothing to install to try it. The live version runs on GitHub Pages with the API and database on Cloudflare.</p>
+          <div class="linkout">
+            <div>
+              <p class="label">Open the booking page</p>
+              <p class="url">hmitchell48.github.io/CS-514-Project/book.html</p>
+            </div>
+            <a class="btn" href="book.html">Book a space</a>
           </div>
+          <p>Sign up with any 9-digit RedID and an <code>@sdsu.edu</code> email (the email isn't verified), pass the quiz, and book.</p>
+
+          <h3>Run it on your own computer</h3>
+          <p>Needs Node.js 18 or later (22 or later to run the tests) and Python 3 for a simple web server. No Cloudflare account is needed; Wrangler runs the API and a local copy of the database.</p>
+          <ol>
+            <li>Install the API's tools: <code>cd api</code>, then <code>npm install</code>.</li>
+            <li>Create a local signing secret: <code>echo "SESSION_SECRET=$(openssl rand -hex 32)" &gt; .dev.vars</code></li>
+            <li>Create the tables: <code>npm run db:schema:local</code></li>
+            <li>Load the sample data: <code>npm run db:seed:local</code></li>
+            <li>Start the API: <code>npm run dev</code> (it runs on <code>http://localhost:8787</code>).</li>
+            <li>In a second terminal, from the repository root: <code>python3 -m http.server 8000</code>, then open <code>http://localhost:8000/book.html</code>. Pages served from localhost use the local API automatically.</li>
+            <li>Log in as <code>dev@sdsu.edu</code> or <code>dev2@sdsu.edu</code> with the password <code>courtconnect-dev</code> (local database only), or sign up a new account.</li>
+          </ol>
+          <p>To run the tests: <code>cd api</code>, then <code>npm test</code>.</p>
         </section>
 
         <section id="authorship">
@@ -85,14 +113,17 @@
             <table class="data">
               <thead><tr><th scope="col">Part</th><th scope="col">Written by</th><th scope="col">Notes</th></tr></thead>
               <tbody>
-                <tr><td>Database schema</td><td>[TODO]</td><td>[TODO]</td></tr>
-                <tr><td>Queries &amp; stored procedures</td><td>[TODO]</td><td>[TODO]</td></tr>
-                <tr><td>Application code</td><td>[TODO]</td><td>[TODO]</td></tr>
+                <tr><td>Database design and ER diagram</td><td>The team</td><td>Tables, relationships and booking rules designed together; the schema follows our ER diagram.</td></tr>
+                <tr><td>Database schema (<code>api/schema.sql</code>)</td><td>Hudson Mitchell, AI-assisted</td><td>Written from the ER diagram. Constraints checked by the database tests.</td></tr>
+                <tr><td>Queries (<code>api/src/index.js</code>)</td><td>Hudson Mitchell and Yosef Pilip, AI-assisted</td><td>D1 (SQLite) has no stored procedures, so the rules are enforced by constraints and by single SQL statements in the API, such as the capacity-checked insert.</td></tr>
+                <tr><td>Sample data (<code>api/scripts/build-seed.mjs</code>)</td><td>Hudson Mitchell and Yosef Pilip, AI-assisted</td><td>Generated from the shared facility list.</td></tr>
+                <tr><td>Booking page (<code>js/booking.js</code>, <code>js/facilities.js</code>)</td><td>Riley Kenela, Hudson Mitchell and Yosef Pilip, AI-assisted</td><td>Riley added check-in times and the next-reservation card; Yosef the full-page layout, sign-up and safety quiz.</td></tr>
+                <tr><td>Tests (<code>api/test/api-test.mjs</code>)</td><td>Riley Kenela, AI-assisted</td><td>36 tests, all passing.</td></tr>
                 <tr><td>Project website</td><td>AI-assisted</td><td>Layout and styling generated with AI assistance, content written by the team.</td></tr>
               </tbody>
             </table>
           </div>
-          <div class="todo"><p><strong>[TODO: summary]</strong> A short paragraph on how the team used AI tools, what was original work, and how AI-assisted code was reviewed and tested.</p></div>
+          <p>Every part of the code was written with help from AI coding assistants (Claude, through Claude Code, among them). The idea, the requirements, the ER diagram, the booking rules and the decisions about which spaces belong in the app were the team's own. We used AI to draft and revise code, then reviewed what it produced before committing it. Every rule is covered by the automated tests in <code>api/test/api-test.mjs</code>, which run the real API against the real schema, and we tested the full booking flow by hand: signing up, the quiz, reserving, cancelling and checking in. We also did a security review of the API, covering password hashing, signed log-in tokens, bound SQL parameters and rate limits.</p>
         </section>
       </div>
     </div>
