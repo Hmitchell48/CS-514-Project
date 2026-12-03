@@ -5,13 +5,18 @@
 --   TIMESTAMP  -> TEXT 'YYYY-MM-DD HH:MM', San Diego local time
 --   TIME       -> TEXT 'HH:MM'
 --   BOOLEAN    -> INTEGER 0 or 1
--- Two columns are not on the diagram: users.password_hash (sign-up needs it)
--- and facilities.code (the space ID the booking page uses, e.g. arc-court-1).
+-- Not on the diagram: users.password_hash (sign-up needs it), facilities.code
+-- (the space ID the booking page uses, e.g. arc-court-1), and open play:
+-- reservations.visibility and the reservation_joins table.
+--
+-- An existing database gets the open-play changes from
+-- migrations/0001_open_play.sql instead, which keeps its data.
 --
 -- Running this file drops and recreates every table, so it wipes all data.
 
 PRAGMA foreign_keys = ON;
 
+DROP TABLE IF EXISTS reservation_joins;
 DROP TABLE IF EXISTS penalties;
 DROP TABLE IF EXISTS events;
 DROP TABLE IF EXISTS organizations;
@@ -66,6 +71,8 @@ CREATE TABLE reservations (
   check_in_time  TEXT,
   status         TEXT    NOT NULL DEFAULT 'booked' CHECK (status IN ('booked', 'checked-in', 'no-show', 'cancelled')),
   created_at     TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%d %H:%M', 'now')),
+  -- 'open': open play, other students can see the booking and join it.
+  visibility     TEXT    NOT NULL DEFAULT 'private' CHECK (visibility IN ('private', 'open')),
   CHECK (end_time > start_time)
 );
 
@@ -102,3 +109,15 @@ CREATE TABLE penalties (
   issued_at      TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%d %H:%M', 'now')),
   reason         TEXT    NOT NULL
 );
+
+-- Students who joined someone else's open-play booking. Joining holds no
+-- space, so it doesn't count toward the one-reservation-a-day limit.
+CREATE TABLE reservation_joins (
+  join_id        INTEGER PRIMARY KEY AUTOINCREMENT,
+  reservation_id INTEGER NOT NULL REFERENCES reservations (reservation_id) ON DELETE CASCADE,
+  user_id        INTEGER NOT NULL REFERENCES users (user_id),
+  joined_at      TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%d %H:%M', 'now')),
+  UNIQUE (reservation_id, user_id)
+);
+
+CREATE INDEX reservation_joins_user ON reservation_joins (user_id);

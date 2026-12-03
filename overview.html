@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;800&family=Source+Sans+3:ital,wght@0,400;0,600;0,700;1,400&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/styles.css?v=8">
+  <link rel="stylesheet" href="css/styles.css?v=9">
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -85,16 +85,18 @@
         <section id="orgs">
           <h2>Clubs &amp; organizations</h2>
           <p>Clubs, fraternities, sororities and other student orgs can hold a court, field or pool for an event. For now, an org contacts the CourtConnect team with the space, time and details, and we add the event to the schedule. The space is then held for the org, and students can't book over it.</p>
-          <p>Events show on the schedule in gold with who is hosting, for example "Volleyball Club: Practice, 5 pm to 9 pm." Events marked anyone can join, like a sorority's volleyball tournament or a fraternity's flag football tournament, get a bold outline and say "Join in," so the schedule doubles as a way to find events and clubs. Next, orgs will post and promote their own events, and students will be able to start pickup games of their own.</p>
+          <p>Events show on the schedule in gold with who is hosting, for example "Volleyball Club: Practice, 5 pm to 9 pm." Events marked anyone can join, like a sorority's volleyball tournament or a fraternity's flag football tournament, get a bold outline and say "Join in," so the schedule doubles as a way to find events and clubs. Next, orgs will post and promote their own events.</p>
+          <h3>Open play</h3>
+          <p>On the ARC courts, tennis courts and fields, you can book a slot as <strong>open play</strong> instead of private. Other students see it on the schedule in blue with how many people are going, for example "3 going," but never who booked it. Click it to see the details and join. Joining doesn't use your one reservation for the day and has no check-in, but you can't join a session that overlaps a booking or another session of yours. You can leave any time before it starts. The student who booked it is still the one who has to check in.</p>
         </section>
 
         <section id="database">
           <h2>Database design</h2>
-          <p>Seven tables hold everything. Users make reservations for facilities; each facility has weekly bookable hours; organizations host events, each held on one reservation; and no-shows are recorded as penalties.</p>
+          <p>Eight tables hold everything. Users make reservations for facilities; each facility has weekly bookable hours; organizations host events, each held on one reservation; students who join an open-play reservation are recorded in reservation_joins; and no-shows are recorded as penalties.</p>
 
           <figure>
             <a href="images/erd.png" target="_blank" rel="noopener"><img class="diagram" src="images/erd.png" alt="CourtConnect entity-relationship diagram showing the users, facilities, facility_schedules, reservations, organizations, events and penalties tables and the keys that link them" width="2224" height="1280"></a>
-            <figcaption>CourtConnect entity-relationship diagram. Click to open full size.</figcaption>
+            <figcaption>CourtConnect entity-relationship diagram. Click to open full size. Open play (<code>reservations.visibility</code> and <code>reservation_joins</code>) was added after it and is listed below.</figcaption>
           </figure>
 
           <div class="schema">
@@ -145,6 +147,7 @@
                 <li><span>check_in_time</span><span></span></li>
                 <li><span>status</span><span>booked, checked-in, no-show, cancelled</span></li>
                 <li><span>created_at</span><span></span></li>
+                <li><span>visibility</span><span>private, open</span></li>
               </ul>
             </div>
             <div class="entity">
@@ -175,6 +178,15 @@
                 <li><span>reservation_id<span class="key fk">FK</span></span><span>reservations</span></li>
                 <li><span>issued_at</span><span></span></li>
                 <li><span>reason</span><span></span></li>
+              </ul>
+            </div>
+            <div class="entity">
+              <h3>reservation_joins</h3>
+              <ul>
+                <li><span>join_id<span class="key pk">PK</span></span><span></span></li>
+                <li><span>reservation_id<span class="key fk">FK</span></span><span>reservations</span></li>
+                <li><span>user_id<span class="key fk">FK</span></span><span>users</span></li>
+                <li><span>joined_at</span><span></span></li>
               </ul>
             </div>
           </div>

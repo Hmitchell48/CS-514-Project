@@ -252,7 +252,8 @@
       return request("POST", "/api/quiz", { answers: answers });
     },
 
-    // { taken: { slotKey: students holding it }, events: { slotKey: club } }
+    // { taken: { slotKey: students holding it }, open: { slotKey: { id, going } },
+    //   events: { slotKey: club } }
     getDay: function (dateKey) {
       return request("GET", "/api/day?date=" + encodeURIComponent(dateKey));
     },
@@ -261,8 +262,9 @@
       return request("GET", "/api/reservations");
     },
 
-    reserve: function (user, spaceId, dateKey, slot) {
-      return request("POST", "/api/reservations", { spaceId: spaceId, date: dateKey, slot: slot });
+    // openPlay: true lets other students see the booking and join it.
+    reserve: function (user, spaceId, dateKey, slot, openPlay) {
+      return request("POST", "/api/reservations", { spaceId: spaceId, date: dateKey, slot: slot, openPlay: !!openPlay });
     },
 
     cancel: function (user, reservationId) {
@@ -271,6 +273,19 @@
 
     checkIn: function (user, reservationId) {
       return request("POST", "/api/reservations/" + encodeURIComponent(reservationId) + "/check-in");
+    },
+
+    // Open-play sessions the student has joined: [{ id, facilityId, date, slot, going }]
+    listJoins: function () {
+      return request("GET", "/api/joins");
+    },
+
+    join: function (user, reservationId) {
+      return request("POST", "/api/reservations/" + encodeURIComponent(reservationId) + "/join");
+    },
+
+    leave: function (user, reservationId) {
+      return request("POST", "/api/reservations/" + encodeURIComponent(reservationId) + "/leave");
     }
   };
 
@@ -287,6 +302,11 @@
     "banned": "Your account can no longer book after three no-shows.",
     "too-late": "That reservation has already started, so it can't be cancelled.",
     "check-in-closed": "Check-in opens " + CHECK_IN_EARLY_MINUTES + " minutes before your slot and closes when it ends.",
+    "no-open-play": "That space can't be booked as open play.",
+    "not-joinable": "That session isn't open to join anymore.",
+    "own-session": "That's your own booking, so you're already going.",
+    "time-conflict": "You're already booked or going somewhere else at that time.",
+    "leave-closed": "That session has already started, so you can't leave it now.",
     "bad-request": "Check the form and try again.",
     "too-many-attempts": "Too many tries. Wait a minute, then try again.",
     "signed-out": "Your session has ended. Please log in again.",
@@ -362,9 +382,12 @@
     openOnly: false,
     dateKey: toKey(new Date()),
     taken: {},
+    open: {},     // open-play sessions that day: { slotKey: { id, going } }
     events: {},
     mine: [],
-    picked: null // { spaceId, slot, dateKey }: the open slot waiting to be locked in
+    joined: [],   // open-play sessions the student has joined
+    picked: null, // { spaceId, slot, dateKey, openPlay }: the open slot waiting to be locked in
+    joinPick: null // { spaceId, slot, dateKey }: the open-play session shown in the panel
   };
 
   // ---------- Sign-up, log-in and quiz ----------
@@ -660,6 +683,9 @@
     session = null;
     state.user = null;
     state.mine = [];
+    state.joined = [];
+    state.picked = null;
+    state.joinPick = null;
     write(SESSION_KEY, null);
     toast("");
     showGate("login");
@@ -712,10 +738,12 @@
     if (!results.textContent) results.textContent = "Loading the schedule...";
     return Promise.all([
       api.getDay(state.dateKey),
-      api.listReservations()
+      api.listReservations(),
+      api.listJoins()
     ]).then(function (loaded) {
       if (state.user !== user) return;
       state.taken = loaded[0].taken;
+      state.open = loaded[0].open || {};
       // An API deployed before event titles sends just the club's name.
       state.events = {};
       Object.keys(loaded[0].events || {}).forEach(function (key) {
@@ -723,6 +751,7 @@
         state.events[key] = typeof event === "string" ? { org: event, title: "", open: false } : event;
       });
       state.mine = loaded[1];
+      state.joined = loaded[2];
       render();
     }).catch(function (error) {
       if (state.user !== user) return;
@@ -913,6 +942,24 @@
         label: "cancel " + where,
         action: function () {
           confirmCancel(dayReservation, slotSelector(space.id, slot));
+        }
+      };
+    }
+
+    // Someone else's open-play session: shows how many are going, and opens
+    // the join panel. No names are shown.
+    var session = state.open[key];
+    if (session && slotEnd(dateKey, slot) > new Date()) {
+      var joined = isJoined(session.id);
+      var chosen = isJoinPicked(space.id, slot);
+      return {
+        kind: "joinable" + (joined ? " is-joined" : "") + (chosen ? " is-picked" : ""),
+        text: joined ? "Joined" : session.going + " going",
+        detail: "Open play, " + session.going + " going" + (joined ? ", including you" : ""),
+        label: (chosen ? "selected, " : "see ") + "open play at " + where + ", " + session.going + " going",
+        pressed: chosen,
+        action: function () {
+          pickJoin(space, slot);
         }
       };
     }
@@ -1113,7 +1160,8 @@
   }
 
   function pickSlot(space, slot) {
-    state.picked = isPicked(space.id, slot) ? null : { spaceId: space.id, slot: slot, dateKey: state.dateKey };
+    state.joinPick = null;
+    state.picked = isPicked(space.id, slot) ? null : { spaceId: space.id, slot: slot, dateKey: state.dateKey, openPlay: false };
     renderSchedule();
     renderPick();
     var again = app.querySelector(slotSelector(space.id, slot));
@@ -1130,9 +1178,16 @@
 
   function renderPick() {
     state.picked = validPick();
+    state.joinPick = validJoinPick();
     pickBox.textContent = "";
-    pickBox.classList.toggle("is-active", !!state.picked);
-    app.classList.toggle("has-pick", !!state.picked);
+    pickBox.classList.toggle("is-active", !!(state.picked || state.joinPick));
+    pickBox.classList.toggle("is-join", !!state.joinPick);
+    app.classList.toggle("has-pick", !!(state.picked || state.joinPick));
+
+    if (state.joinPick) {
+      renderJoinPanel();
+      return;
+    }
 
     if (!state.picked) {
       pickBox.appendChild(el("h2", "panel-title", "Your booking"));
@@ -1161,6 +1216,34 @@
       facts.appendChild(row);
     });
     pickBox.appendChild(facts);
+
+    // Private or open play, for spaces where others can join.
+    if (space.openPlay) {
+      var choice = el("fieldset", "pick-choice");
+      choice.appendChild(el("legend", "", "Who can join?"));
+      [
+        [false, "Private", "Just you and whoever you bring."],
+        [true, "Open play", "Others see it on the schedule and can join. Your name isn't shown."]
+      ].forEach(function (option) {
+        var label = el("label");
+        var input = el("input");
+        input.type = "radio";
+        input.name = "booking-visibility";
+        input.value = option[0] ? "open" : "private";
+        input.checked = state.picked.openPlay === option[0];
+        input.addEventListener("change", function () {
+          state.picked.openPlay = option[0];
+        });
+        label.appendChild(input);
+        var text = el("span");
+        text.appendChild(el("strong", "", option[1]));
+        text.appendChild(el("small", "", option[2]));
+        label.appendChild(text);
+        choice.appendChild(label);
+      });
+      pickBox.appendChild(choice);
+    }
+
     pickBox.appendChild(el("p", "pick-note", "This uses your one reservation for the day. Check in from " +
       CHECK_IN_EARLY_MINUTES + " minutes before it starts, or it counts as a no-show."));
 
@@ -1171,8 +1254,9 @@
       lock.textContent = "Locking it in...";
       var picked = state.picked;
       run(
-        api.reserve(state.user, picked.spaceId, picked.dateKey, picked.slot),
-        "Locked in: " + space.name + ", " + formatDate(picked.dateKey) + ", " + formatSlot(picked.slot) + ".",
+        api.reserve(state.user, picked.spaceId, picked.dateKey, picked.slot, picked.openPlay),
+        "Locked in: " + space.name + ", " + formatDate(picked.dateKey) + ", " + formatSlot(picked.slot) + "." +
+          (picked.openPlay ? " It's open play, so others can join." : ""),
         "#booking-next-title"
       ).then(function () {
         state.picked = null;
@@ -1188,12 +1272,124 @@
     pickBox.appendChild(clear);
   }
 
+  // ---------- Open play: join panel ----------
+  // Clicking someone's open-play session shows it here, with how many people
+  // are going and a Join or Leave button. Joining holds no space: it doesn't
+  // use the student's one reservation for the day and has no check-in.
+  function isJoined(reservationId) {
+    return state.joined.some(function (session) {
+      return session.id === reservationId;
+    });
+  }
+
+  function isJoinPicked(spaceId, slot) {
+    var pick = state.joinPick;
+    return !!pick && pick.spaceId === spaceId && pick.slot === slot && pick.dateKey === state.dateKey;
+  }
+
+  function pickJoin(space, slot) {
+    state.picked = null;
+    state.joinPick = isJoinPicked(space.id, slot) ? null : { spaceId: space.id, slot: slot, dateKey: state.dateKey };
+    renderSchedule();
+    renderPick();
+    var again = app.querySelector(slotSelector(space.id, slot));
+    if (again) again.focus({ preventScroll: true });
+  }
+
+  // The join panel stays while that session is still on the day being shown.
+  function validJoinPick() {
+    var pick = state.joinPick;
+    if (!pick || pick.dateKey !== state.dateKey || !spaceIndex[pick.spaceId]) return null;
+    var session = state.open[slotKey(pick.spaceId, pick.slot)];
+    return session && slotEnd(pick.dateKey, pick.slot) > new Date() ? pick : null;
+  }
+
+  // Already booked, or going to another session, at the same time that day?
+  function busyAt(dateKey, slot, exceptId) {
+    return state.mine.some(function (reservation) {
+      return reservation.date === dateKey && reservation.slot === slot && statusOf(reservation) !== "cancelled";
+    }) || state.joined.some(function (session) {
+      return session.id !== exceptId && session.date === dateKey && session.slot === slot;
+    });
+  }
+
+  function goingText(going) {
+    return going + (going === 1 ? " person going" : " people going");
+  }
+
+  function renderJoinPanel() {
+    var pick = state.joinPick;
+    var space = spaceIndex[pick.spaceId];
+    var session = state.open[slotKey(pick.spaceId, pick.slot)];
+    var joined = isJoined(session.id);
+    var started = hasStarted(pick.dateKey, pick.slot);
+
+    pickBox.appendChild(el("h2", "panel-title", "Open play"));
+    pickBox.appendChild(el("p", "pick-space", space.name));
+    var count = el("p", "join-count", goingText(session.going));
+    count.id = "booking-join-count";
+    count.tabIndex = -1;
+    pickBox.appendChild(count);
+
+    var facts = el("dl", "pick-facts");
+    [
+      ["When", formatDate(pick.dateKey) + ", " + formatSlot(pick.slot)],
+      ["Where", space.venue.name + " · " + space.venue.location],
+      ["For", space.detail]
+    ].forEach(function (fact) {
+      var row = el("div");
+      row.appendChild(el("dt", "", fact[0]));
+      row.appendChild(el("dd", "", fact[1]));
+      facts.appendChild(row);
+    });
+    pickBox.appendChild(facts);
+
+    var where = space.name + ", " + formatDate(pick.dateKey) + ", " + formatSlot(pick.slot);
+    if (joined) {
+      pickBox.appendChild(el("p", "pick-note" + (started ? " is-key" : ""), started
+        ? "You're going, and it's already started."
+        : "You're going. You can leave any time before it starts."));
+      if (!started) {
+        var leaveButton = button("btn btn-block btn-secondary", "Leave");
+        leaveButton.addEventListener("click", function () {
+          leaveButton.disabled = true;
+          run(api.leave(state.user, session.id), "You left open play: " + where + ".", "#booking-join-count");
+        });
+        pickBox.appendChild(leaveButton);
+      }
+    } else if (busyAt(pick.dateKey, pick.slot, session.id)) {
+      pickBox.appendChild(el("p", "pick-note is-key", "You're already booked or going somewhere else at this time, so you can't join this one."));
+    } else {
+      pickBox.appendChild(el("p", "pick-note", "Join to let them know you're coming. It doesn't use your one reservation for the day, and there's no check-in."));
+      var joinButton = button("btn btn-block", "Join");
+      joinButton.id = "booking-join";
+      joinButton.addEventListener("click", function () {
+        joinButton.disabled = true;
+        joinButton.textContent = "Joining...";
+        run(api.join(state.user, session.id), "You're going: " + where + ".", "#booking-join-count");
+      });
+      pickBox.appendChild(joinButton);
+    }
+
+    var close = button("link-button pick-clear", "Close");
+    close.addEventListener("click", function () {
+      state.joinPick = null;
+      renderSchedule();
+      renderPick();
+    });
+    pickBox.appendChild(close);
+  }
+
   function renderMine() {
     var cutoff = addDays(toKey(new Date()), -HISTORY_DAYS);
     var labels = { "booked": "Booked", "checked-in": "Checked in", "no-show": "No-show" };
     var shown = state.mine.filter(function (reservation) {
       return reservation.date >= cutoff && spaceIndex[reservation.facilityId];
-    }).sort(function (a, b) {
+    }).concat(state.joined.filter(function (session) {
+      return spaceIndex[session.facilityId];
+    }).map(function (session) {
+      return Object.assign({ joinedSession: true }, session);
+    })).sort(function (a, b) {
       return a.date === b.date ? a.slot - b.slot : (a.date < b.date ? -1 : 1);
     });
 
@@ -1201,6 +1397,10 @@
     mineEmpty.hidden = shown.length > 0;
 
     shown.forEach(function (reservation) {
+      if (reservation.joinedSession) {
+        mineList.appendChild(joinedItem(reservation));
+        return;
+      }
       var space = spaceIndex[reservation.facilityId];
       var status = statusOf(reservation);
       var item = el("li");
@@ -1214,6 +1414,9 @@
       what.appendChild(el("span", "", space.venue.name + " · " + space.venue.location));
       if (status === "checked-in" && reservation.checkInTime) {
         what.appendChild(el("span", "", "Checked in at " + formatTime(new Date(reservation.checkInTime))));
+      }
+      if (reservation.visibility === "open" && status !== "no-show") {
+        what.appendChild(el("span", "open-play-line", "Open play · " + goingText(reservation.going || 1)));
       }
       item.appendChild(what);
 
@@ -1237,6 +1440,34 @@
       if (actions.childNodes.length) item.appendChild(actions);
       mineList.appendChild(item);
     });
+  }
+
+  // A session the student joined, in "Your reservations".
+  function joinedItem(session) {
+    var space = spaceIndex[session.facilityId];
+    var where = space.name + ", " + formatDate(session.date) + ", " + formatSlot(session.slot);
+    var item = el("li");
+    item.setAttribute("data-joined", session.id);
+    var what = el("div", "what");
+    var title = el("strong", "", space.name);
+    title.appendChild(el("span", "badge joined", "Joined"));
+    what.appendChild(title);
+    what.appendChild(el("span", "", formatDate(session.date) + ", " + formatSlot(session.slot)));
+    what.appendChild(el("span", "", space.venue.name + " · " + space.venue.location));
+    what.appendChild(el("span", "open-play-line", "Open play · " + goingText(session.going)));
+    item.appendChild(what);
+    if (!hasStarted(session.date, session.slot)) {
+      var actions = el("div", "actions");
+      var leaveButton = button("btn btn-sm btn-secondary", "Leave");
+      leaveButton.setAttribute("aria-label", "Leave open play: " + where);
+      leaveButton.addEventListener("click", function () {
+        leaveButton.disabled = true;
+        run(api.leave(state.user, session.id), "You left open play: " + where + ".");
+      });
+      actions.appendChild(leaveButton);
+      item.appendChild(actions);
+    }
+    return item;
   }
 
   // ---------- Next reservation (check-in card) ----------
@@ -1429,7 +1660,11 @@
     confirmWith({
       title: "Cancel this reservation?",
       facts: factsFor(spaceIndex[reservation.facilityId], reservation.date, reservation.slot),
-      note: "The slot opens up for other students, and you can book a different one that day.",
+      note: "The slot opens up for other students, and you can book a different one that day." +
+        (reservation.visibility === "open" && reservation.going > 1
+          ? " It's open play, so it disappears for the " + (reservation.going - 1) +
+            (reservation.going === 2 ? " person" : " people") + " who joined."
+          : ""),
       confirm: "Cancel reservation",
       dismiss: "Keep it",
       action: function () {

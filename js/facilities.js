@@ -44,6 +44,9 @@
   // day), null = closed. `spots` is how many students can hold the same slot
   // and is loaded into facilities.capacity; 1 means one booking holds the
   // whole space. `kind` drives the type filter on the booking page.
+  // `openPlay` on a venue lets students mark a booking there as open play, so
+  // others can see it and join; it only makes sense where one booking holds
+  // the whole space (spots = 1).
   // SDSU doesn't publish how many tennis or racquetball courts there are, so
   // those counts need confirming. The ARC has 6 courts; the numbering is ours.
   // Only spaces students can actually reserve belong here. Left out on purpose:
@@ -63,6 +66,7 @@
       id: "arc",
       name: "Aztec Recreation Center",
       location: "ARC, 55th Street",
+      openPlay: true,
       hours: [[8, 24], [5.5, 25], [5.5, 25], [5.5, 25], [5.5, 24], [5.5, 24], [8, 24]],
       spaces: numbered("arc-court", "Court", "Basketball, volleyball, futsal", "courts", 4).concat([
         { id: "arc-court-5", name: "Court 5", detail: "Pickleball, badminton", kind: "courts" },
@@ -83,6 +87,7 @@
       id: "tennis",
       name: "Aztec Tennis Center",
       location: "Entered through the Aquaplex",
+      openPlay: true,
       hours: [[13, 17], [16, 19], [16, 19], [16, 19], [16, 19], null, [13, 17]],
       spaces: numbered("tennis-court", "Tennis court", "Tennis", "courts", 12)
     },
@@ -97,6 +102,7 @@
       id: "fields",
       name: "Recreation fields",
       location: "Across campus",
+      openPlay: true,
       hours: [[8, 23], [6, 23], [6, 23], [6, 23], [6, 23], [6, 23], [8, 23]],
       spaces: [
         { id: "rec-field", name: "Recreation Field", detail: "Turf, north of Parking Structure 12", kind: "fields" },
@@ -109,6 +115,7 @@
     venue.spaces.forEach(function (space) {
       space.spots = space.spots || 1;
       space.hours = space.hours || venue.hours;
+      space.openPlay = !!venue.openPlay && space.spots === 1;
     });
   });
 
@@ -116,6 +123,16 @@
   function isOpenOn(space, weekday, slot) {
     var hours = space.hours[weekday];
     return !!hours && slot >= hours[0] && slot + SLOT_HOURS <= hours[1];
+  }
+
+  // Can a booking of this space be marked as open play?
+  function allowsOpenPlay(spaceId) {
+    for (var v = 0; v < VENUES.length; v++) {
+      for (var s = 0; s < VENUES[v].spaces.length; s++) {
+        if (VENUES[v].spaces[s].id === spaceId) return VENUES[v].spaces[s].openPlay;
+      }
+    }
+    return false;
   }
 
   function isWalkup(slot) {
@@ -134,7 +151,8 @@
     QUIZ: QUIZ,
     VENUES: VENUES,
     isOpenOn: isOpenOn,
-    isWalkup: isWalkup
+    isWalkup: isWalkup,
+    allowsOpenPlay: allowsOpenPlay
   };
 
   if (typeof module === "object" && module.exports) {

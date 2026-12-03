@@ -232,6 +232,87 @@ check("No-shows", "Three missed bookings", "no_show_count 3, user banned", "no_s
 r = await call("POST", "/api/reservations", { spaceId: freeCourt, date: day(5), slot: freeSlot(day(5)) }, Dt);
 check("No-shows", "Banned student tries to reserve", "403 banned", describe(r), r.status === 403 && r.data.error === "banned");
 
+// ---------- Open play ----------
+setNow(day(0) + "T18:30");
+const D5 = day(5), D6 = day(6);
+const arcCourts = q("SELECT code FROM facilities WHERE code LIKE 'arc-court-%' ORDER BY code").map((x) => x.code).filter((c) => !eventSpaces.has(c));
+const freeAt = (code, date, hour) => slotTakenBy(code, date, hour) === 0;
+// A court and slot free on `date`, plus a second court free at the same slot.
+function twoCourts(date) {
+  for (const hour of [7, 9, 15, 17]) {
+    const free = arcCourts.filter((c) => freeAt(c, date, hour));
+    if (free.length >= 2) return { hour, host: free[0], other: free[1] };
+  }
+  throw new Error("no free courts on " + date);
+}
+async function student(name, n, quiz = true) {
+  const s = await newStudent(name, n);
+  if (quiz) await call("POST", "/api/quiz", { answers: QUIZ_RIGHT }, s.data.token);
+  return s.data.token;
+}
+const E = await student("Host E", 5), F = await student("Joiner F", 6), G = await student("Busy G", 7);
+const H = await student("No quiz H", 8, false), I = await student("Late I", 9), J = await student("Too late J", 10);
+const uid = (n) => q("SELECT user_id FROM users WHERE email = ?", "test" + n + "@sdsu.edu")[0].user_id;
+
+const p5 = twoCourts(D5);
+r = await call("POST", "/api/reservations", { spaceId: p5.host, date: D5, slot: p5.hour, openPlay: true }, E);
+const sess = r.data;
+check("Open play", "Reserve a court as open play", "200, visibility open, 1 going", describe(r) + (r.data.visibility ? ", " + r.data.visibility + ", " + r.data.going + " going" : ""), r.status === 200 && r.data.visibility === "open" && r.data.going === 1);
+r = await call("POST", "/api/reservations", { spaceId: "pg-racquetball-1", date: D5, slot: 17, openPlay: true }, G);
+check("Open play", "Reserve a racquetball court as open play", "400 no-open-play", describe(r), r.status === 400 && r.data.error === "no-open-play");
+r = await call("GET", "/api/day?date=" + D5);
+const shown = r.data.open[p5.host + "|" + p5.hour];
+check("Open play", "Day schedule shows the session without who booked it", "{ id, going: 1 } only", JSON.stringify(shown), shown && shown.id === sess.id && shown.going === 1 && Object.keys(shown).length === 2);
+
+r = await call("POST", "/api/reservations/" + sess.id + "/join", null, F);
+check("Open play", "Another student joins", "200, 2 going", describe(r) + (r.data.going ? ", " + r.data.going + " going" : ""), r.status === 200 && r.data.going === 2);
+r = await call("POST", "/api/reservations/" + sess.id + "/join", null, F);
+check("Open play", "Join the same session twice", "200, still 2 going (no duplicate)", describe(r) + ", " + r.data.going + " going", r.status === 200 && r.data.going === 2);
+const laterSlot = [9, 15, 17, 19].find((h) => h > p5.hour && freeAt(p5.other, D5, h));
+r = await call("POST", "/api/reservations", { spaceId: p5.other, date: D5, slot: laterSlot }, F);
+check("Open play", "Joiner books a later slot that day", "200 (joining doesn't use the daily reservation)", describe(r), r.status === 200);
+r = await call("POST", "/api/reservations/" + sess.id + "/join", null, E);
+check("Open play", "Host joins their own session", "409 own-session", describe(r), r.status === 409 && r.data.error === "own-session");
+r = await call("POST", "/api/reservations", { spaceId: p5.other, date: D5, slot: p5.hour }, G);
+r = await call("POST", "/api/reservations/" + sess.id + "/join", null, G);
+check("Open play", "Join while booked elsewhere at the same time", "409 time-conflict", describe(r), r.status === 409 && r.data.error === "time-conflict");
+r = await call("POST", "/api/reservations/" + sess.id + "/join", null, H);
+check("Open play", "Join before passing the safety quiz", "403 quiz-required", describe(r), r.status === 403 && r.data.error === "quiz-required");
+r = await call("POST", "/api/reservations/" + sess.id + "/join", null, Dt);
+check("Open play", "Banned student tries to join", "403 banned", describe(r), r.status === 403 && r.data.error === "banned");
+const priv = q("SELECT reservation_id id FROM reservations WHERE visibility = 'private' AND status = 'booked' AND start_time > ? ORDER BY start_time LIMIT 1", day(1))[0].id;
+r = await call("POST", "/api/reservations/" + priv + "/join", null, F);
+check("Open play", "Join a private reservation", "409 not-joinable", describe(r), r.status === 409 && r.data.error === "not-joinable");
+
+const p6 = twoCourts(D6);
+r = await call("POST", "/api/reservations", { spaceId: p6.host, date: D6, slot: p6.hour, openPlay: true }, E);
+const sess6 = r.data;
+await call("POST", "/api/reservations/" + sess6.id + "/join", null, F);
+r = await call("POST", "/api/reservations", { spaceId: p6.other, date: D6, slot: p6.hour }, F);
+check("Open play", "Book a slot that overlaps a session you joined", "409 time-conflict", describe(r), r.status === 409 && r.data.error === "time-conflict");
+r = await call("GET", "/api/joins", null, F);
+check("Open play", "List the sessions you joined", "both sessions", r.data.map((x) => x.id).join(", "), r.status === 200 && r.data.length === 2 && r.data[0].id === sess.id && r.data[1].id === sess6.id);
+r = await call("POST", "/api/reservations/" + sess6.id + "/leave", null, F);
+check("Open play", "Leave a session before it starts", "200, back to 1 going", describe(r) + (r.data.going ? ", " + r.data.going + " going" : ""), r.status === 200 && r.data.going === 1);
+await call("POST", "/api/reservations/" + sess6.id + "/join", null, F);
+r = await call("POST", "/api/reservations/" + sess6.id + "/cancel", null, E);
+const afterCancel = (await call("GET", "/api/day?date=" + D6)).data.open[p6.host + "|" + p6.hour];
+const fJoins = (await call("GET", "/api/joins", null, F)).data.map((x) => x.id);
+check("Open play", "Host cancels a session people joined", "gone from the schedule and the joiner's list", "on schedule: " + !!afterCancel + ", in F's joins: " + fJoins.includes(sess6.id), r.status === 200 && !afterCancel && !fJoins.includes(sess6.id));
+
+setNow(D5 + "T" + String(p5.hour).padStart(2, "0") + ":10");
+r = await call("POST", "/api/reservations/" + sess.id + "/leave", null, F);
+check("Open play", "Leave after the session has started", "409 leave-closed", describe(r), r.status === 409 && r.data.error === "leave-closed");
+r = await call("POST", "/api/reservations/" + sess.id + "/join", null, I);
+check("Open play", "Join a session that's already underway", "200, 3 going", describe(r) + (r.data.going ? ", " + r.data.going + " going" : ""), r.status === 200 && r.data.going === 3);
+setNow(D5 + "T" + String(p5.hour + 2).padStart(2, "0") + ":05");
+await call("GET", "/api/reservations", null, F);
+const fPen = q("SELECT COUNT(*) n FROM penalties WHERE user_id = ?", uid(6))[0].n;
+r = await call("POST", "/api/reservations/" + sess.id + "/join", null, J);
+check("Open play", "Session ends; joiners never checked in", "no penalty for joiners", "penalties for F: " + fPen, fPen === 0);
+check("Open play", "Join after the session has ended", "409 not-joinable", describe(r), r.status === 409 && r.data.error === "not-joinable");
+setNow(day(0) + "T18:30");
+
 // ---------- Database constraints (directly in SQL, bypassing the API) ----------
 function sqlFails(sql, ...args) { try { sqlite.prepare(sql).run(...args); return "accepted"; } catch (e) { return e.message; } }
 const uidA = q("SELECT user_id FROM users WHERE email='test1@sdsu.edu'")[0].user_id;
@@ -244,6 +325,11 @@ m = sqlFails("INSERT INTO reservations (user_id, facility_id, start_time, end_ti
 check("Constraints", "INSERT a reservation with an unknown status", "rejected by CHECK on status", m, /CHECK/.test(m));
 m = sqlFails("INSERT INTO users (sdsu_red_id, email, full_name, password_hash) VALUES ('12345abcd', 'x@sdsu.edu', 'X', 'h')");
 check("Constraints", "INSERT a user whose RedID has letters", "rejected by CHECK on sdsu_red_id", m, /CHECK/.test(m));
+m = sqlFails("UPDATE reservations SET visibility = 'public' WHERE reservation_id = (SELECT MIN(reservation_id) FROM reservations)");
+check("Constraints", "Set a reservation's visibility to an unknown value", "rejected by CHECK on visibility", m, /CHECK/.test(m));
+const someJoin = q("SELECT reservation_id, user_id FROM reservation_joins LIMIT 1")[0];
+m = sqlFails("INSERT INTO reservation_joins (reservation_id, user_id) VALUES (?, ?)", someJoin.reservation_id, someJoin.user_id);
+check("Constraints", "INSERT the same student joining the same session twice", "rejected by UNIQUE (reservation_id, user_id)", m, /UNIQUE/.test(m));
 m = sqlFails("INSERT INTO facilities (code, name, type, capacity) VALUES ('zero', 'Zero', 'court', 0)");
 check("Constraints", "INSERT a facility with capacity 0", "rejected by CHECK (capacity > 0)", m, /CHECK/.test(m));
 

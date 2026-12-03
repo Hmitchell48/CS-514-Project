@@ -5,11 +5,14 @@
 //   POST /api/signup                       { name, studentId, email, password }
 //   POST /api/login                        { email, password }
 //   POST /api/quiz                         { answers: [i, i, i] } the safety quiz
-//   GET  /api/day?date=YYYY-MM-DD          slot counts and club events for a day
+//   GET  /api/day?date=YYYY-MM-DD          slot counts, open-play sessions and club events for a day
 //   GET  /api/reservations                 the signed-in student's reservations
-//   POST /api/reservations                 { spaceId, date, slot }
+//   POST /api/reservations                 { spaceId, date, slot, openPlay }
 //   POST /api/reservations/:id/cancel
 //   POST /api/reservations/:id/check-in
+//   GET  /api/joins                        open-play sessions the student has joined
+//   POST /api/reservations/:id/join        join someone's open-play session
+//   POST /api/reservations/:id/leave
 //
 // Errors come back as { error: "<code>" }. The codes match the MESSAGES table
 // in js/booking.js.
@@ -241,13 +244,19 @@ function toClient(row) {
     slot: +row.start_time.slice(11, 13),
     status: row.status,
     checkInTime: row.check_in_time ? row.check_in_time.replace(" ", "T") : null,
-    createdAt: row.created_at
+    createdAt: row.created_at,
+    visibility: row.visibility,
+    going: row.visibility === "open" ? 1 + (row.joins || 0) : 1
   };
 }
 
+// The columns toClient needs. `joins` counts the students who joined.
+var RESERVATION_COLUMNS =
+  "r.*, f.code, (SELECT COUNT(*) FROM reservation_joins j WHERE j.reservation_id = r.reservation_id) AS joins ";
+
 function reservationById(env, id) {
   return env.DB.prepare(
-    "SELECT r.*, f.code FROM reservations r JOIN facilities f ON f.facility_id = r.facility_id WHERE r.reservation_id = ?"
+    "SELECT " + RESERVATION_COLUMNS + "FROM reservations r JOIN facilities f ON f.facility_id = r.facility_id WHERE r.reservation_id = ?"
   ).bind(id).first();
 }
 
@@ -297,13 +306,17 @@ async function logIn(request, env) {
 }
 
 // taken:  { "<space code>|<slot>": students holding it }
+// open:   { "<space code>|<slot>": { id, going } } open-play sessions; going
+//         counts the student who booked plus everyone who joined. No names.
 // events: { "<space code>|<slot>": { org, title, open } }, open = any student can join
 async function getDay(url, env) {
   var dateKey = url.searchParams.get("date");
   if (!isDateKey(dateKey)) throw new ApiError(400, "bad-request");
 
   var result = await env.DB.prepare(
-    "SELECT f.code, r.start_time, r.end_time, o.name AS org, e.title, e.is_public_join " +
+    "SELECT f.code, r.reservation_id, r.start_time, r.end_time, r.status, r.visibility, " +
+    "o.name AS org, e.title, e.is_public_join, " +
+    "(SELECT COUNT(*) FROM reservation_joins j WHERE j.reservation_id = r.reservation_id) AS joins " +
     "FROM reservations r " +
     "JOIN facilities f ON f.facility_id = r.facility_id " +
     "LEFT JOIN events e ON e.reservation_id = r.reservation_id " +
@@ -312,6 +325,7 @@ async function getDay(url, env) {
   ).bind(dateKey, addDays(dateKey, 1)).all();
 
   var taken = {};
+  var open = {};
   var events = {};
   result.results.forEach(function (row) {
     var start = +row.start_time.slice(11, 13);
@@ -324,9 +338,12 @@ async function getDay(url, env) {
     } else {
       var key = row.code + "|" + start;
       taken[key] = (taken[key] || 0) + 1;
+      if (row.visibility === "open" && row.status !== "no-show") {
+        open[key] = { id: String(row.reservation_id), going: 1 + row.joins };
+      }
     }
   });
-  return { taken: taken, events: events };
+  return { taken: taken, open: open, events: events };
 }
 
 // The safety quiz. Answers are checked here, against js/facilities.js, and a
@@ -395,7 +412,7 @@ async function listReservations(request, env) {
   var user = await markNoShows(env, await requireUser(request, env));
   var cutoff = addDays(nowLocal().slice(0, 10), -HISTORY_DAYS);
   var result = await env.DB.prepare(
-    "SELECT r.*, f.code FROM reservations r JOIN facilities f ON f.facility_id = r.facility_id " +
+    "SELECT " + RESERVATION_COLUMNS + "FROM reservations r JOIN facilities f ON f.facility_id = r.facility_id " +
     "WHERE r.user_id = ? AND r.status <> 'cancelled' AND r.start_time >= ? " +
     "AND r.reservation_id NOT IN (SELECT reservation_id FROM events) " +
     "ORDER BY r.start_time"
@@ -426,6 +443,8 @@ async function reserve(request, env) {
   var facility = await env.DB.prepare("SELECT * FROM facilities WHERE code = ? AND is_active = 1")
     .bind(String(body.spaceId)).first();
   if (!facility) throw new ApiError(400, "not-reservable");
+  var openPlay = body.openPlay === true;
+  if (openPlay && !rules.allowsOpenPlay(facility.code)) throw new ApiError(400, "no-open-play");
 
   var checks = await env.DB.batch([
     // inside a bookable window that day
@@ -440,22 +459,25 @@ async function reserve(request, env) {
     // not already booked that day
     env.DB.prepare(
       "SELECT 1 FROM reservations WHERE user_id = ? AND date(start_time) = ? AND status <> 'cancelled'"
-    ).bind(user.user_id, dateKey)
+    ).bind(user.user_id, dateKey),
+    // not already going to an open-play session at that time
+    joinedOverlap(env, user.user_id, start, end, 0)
   ]);
   if (!checks[0].results.length || checks[1].results.length) throw new ApiError(400, "not-reservable");
   if (checks[2].results.length) throw new ApiError(409, "daily-limit");
+  if (checks[3].results.length) throw new ApiError(409, "time-conflict");
 
   // Insert only while the slot has room. One statement, so two students
   // can't both take the last spot.
   var row;
   try {
     row = await env.DB.prepare(
-      "INSERT INTO reservations (user_id, facility_id, start_time, end_time, status, created_at) " +
-      "SELECT ?1, ?2, ?3, ?4, 'booked', ?5 " +
+      "INSERT INTO reservations (user_id, facility_id, start_time, end_time, status, created_at, visibility) " +
+      "SELECT ?1, ?2, ?3, ?4, 'booked', ?5, ?6 " +
       "WHERE (SELECT COUNT(*) FROM reservations WHERE facility_id = ?2 AND start_time = ?3 AND status <> 'cancelled') " +
       "    < (SELECT capacity FROM facilities WHERE facility_id = ?2) " +
       "RETURNING reservation_id"
-    ).bind(user.user_id, facility.facility_id, start, end, now).first();
+    ).bind(user.user_id, facility.facility_id, start, end, now, openPlay ? "open" : "private").first();
   } catch (e) {
     // reservations_one_per_day: a second booking for the same day slipped in
     if (String(e && e.message).indexOf("UNIQUE") !== -1) throw new ApiError(409, "daily-limit");
@@ -488,6 +510,88 @@ async function checkIn(request, env, id) {
   return toClient(await reservationById(env, id));
 }
 
+// ---------- Open play ----------
+// A student who booked a space that allows it can mark the booking as open
+// play. Other students see "<n> going" on the schedule and can join. Joining
+// holds no space: it doesn't use the student's one reservation for the day,
+// and there's no check-in or no-show penalty for it. The student who booked is
+// still the one who has to check in.
+
+// Open-play sessions a student has joined that overlap start..end, other than
+// reservation `exceptId`.
+function joinedOverlap(env, userId, start, end, exceptId) {
+  return env.DB.prepare(
+    "SELECT 1 FROM reservation_joins j JOIN reservations r ON r.reservation_id = j.reservation_id " +
+    "WHERE j.user_id = ? AND j.reservation_id <> ? AND r.status IN ('booked', 'checked-in') " +
+    "AND r.start_time < ? AND r.end_time > ?"
+  ).bind(userId, exceptId, end, start);
+}
+
+// The shape js/booking.js works with for a joined session.
+function joinToClient(row) {
+  return {
+    id: String(row.reservation_id),
+    facilityId: row.code,
+    date: row.start_time.slice(0, 10),
+    slot: +row.start_time.slice(11, 13),
+    going: 1 + row.joins
+  };
+}
+
+async function listJoins(request, env) {
+  var user = await requireUser(request, env);
+  var result = await env.DB.prepare(
+    "SELECT " + RESERVATION_COLUMNS + "FROM reservation_joins mine " +
+    "JOIN reservations r ON r.reservation_id = mine.reservation_id " +
+    "JOIN facilities f ON f.facility_id = r.facility_id " +
+    "WHERE mine.user_id = ? AND r.status IN ('booked', 'checked-in') AND r.end_time > ? " +
+    "ORDER BY r.start_time"
+  ).bind(user.user_id, nowLocal()).all();
+  return result.results.map(joinToClient);
+}
+
+// Students can join until the session ends, as long as they aren't booked or
+// already going somewhere else at that time.
+async function join(request, env, id) {
+  var user = await markNoShows(env, await requireUser(request, env));
+  var now = nowLocal();
+  if (user.status === "banned") throw new ApiError(403, "banned");
+  if (user.suspended_until && user.suspended_until > now) throw new ApiError(403, "suspended");
+  if (user.safety_quiz_passed !== 1) throw new ApiError(403, "quiz-required");
+
+  var session = await reservationById(env, id);
+  if (!session || session.visibility !== "open" || (session.status !== "booked" && session.status !== "checked-in") ||
+      session.end_time <= now) {
+    throw new ApiError(409, "not-joinable");
+  }
+  if (session.user_id === user.user_id) throw new ApiError(409, "own-session");
+
+  var clashes = await env.DB.batch([
+    env.DB.prepare(
+      "SELECT 1 FROM reservations WHERE user_id = ? AND status <> 'cancelled' AND start_time < ? AND end_time > ?"
+    ).bind(user.user_id, session.end_time, session.start_time),
+    joinedOverlap(env, user.user_id, session.start_time, session.end_time, id)
+  ]);
+  if (clashes[0].results.length || clashes[1].results.length) throw new ApiError(409, "time-conflict");
+
+  // Joining twice is harmless: the second insert is ignored.
+  await env.DB.prepare(
+    "INSERT OR IGNORE INTO reservation_joins (reservation_id, user_id, joined_at) VALUES (?, ?, ?)"
+  ).bind(id, user.user_id, now).run();
+  return joinToClient(await reservationById(env, id));
+}
+
+// Students can leave until the session starts.
+async function leave(request, env, id) {
+  var user = await requireUser(request, env);
+  var row = await env.DB.prepare(
+    "DELETE FROM reservation_joins WHERE reservation_id = ?1 AND user_id = ?2 " +
+    "AND ?1 IN (SELECT reservation_id FROM reservations WHERE start_time > ?3) RETURNING join_id"
+  ).bind(id, user.user_id, nowLocal()).first();
+  if (!row) throw new ApiError(409, "leave-closed");
+  return joinToClient(await reservationById(env, id));
+}
+
 async function route(request, env) {
   var url = new URL(request.url);
   var path = url.pathname.replace(/\/+$/, "");
@@ -499,10 +603,12 @@ async function route(request, env) {
   if (method === "GET" && path === "/api/day") return getDay(url, env);
   if (method === "GET" && path === "/api/reservations") return listReservations(request, env);
   if (method === "POST" && path === "/api/reservations") return reserve(request, env);
+  if (method === "GET" && path === "/api/joins") return listJoins(request, env);
 
-  var action = path.match(/^\/api\/reservations\/(\d+)\/(cancel|check-in)$/);
+  var action = path.match(/^\/api\/reservations\/(\d+)\/(cancel|check-in|join|leave)$/);
   if (method === "POST" && action) {
-    return action[2] === "cancel" ? cancel(request, env, +action[1]) : checkIn(request, env, +action[1]);
+    var handlers = { "cancel": cancel, "check-in": checkIn, "join": join, "leave": leave };
+    return handlers[action[2]](request, env, +action[1]);
   }
   throw new ApiError(404, "not-found");
 }

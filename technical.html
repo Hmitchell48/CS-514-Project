@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;800&family=Source+Sans+3:ital,wght@0,400;0,600;0,700;1,400&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/styles.css?v=8">
+  <link rel="stylesheet" href="css/styles.css?v=9">
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -377,7 +377,7 @@ RETURNING reservation_id</code></pre>
           <h2>Limitations &amp; future work</h2>
           <ul>
             <li><strong>Fixed 2-hour slots.</strong> Every space uses the same 2-hour slots. Shorter sessions often make more sense, for example 1 hour for pool lanes and racquetball courts. That would mean a slot length per facility in <code>js/facilities.js</code>; the database already stores exact start and end times, so the tables wouldn't change.</li>
-            <li><strong>No admin or club screens yet.</strong> An organization that wants an event on the schedule contacts the CourtConnect team, and we add its reservation and event to the database; the sample events in the seed data stand in for these. Next are a club view where organizations post and promote their own events, a way for students to start pickup games anyone can join, and an admin view for managing facilities, lifting bans and reviewing penalties.</li>
+            <li><strong>No admin or club screens yet.</strong> An organization that wants an event on the schedule contacts the CourtConnect team, and we add its reservation and event to the database; the sample events in the seed data stand in for these. Next are a club view where organizations post and promote their own events, and an admin view for managing facilities, lifting bans and reviewing penalties.</li>
             <li><strong>No-shows are processed when the student returns.</strong> A missed booking becomes a no-show the next time that student opens the app, which is enough to enforce the rules but leaves reports out of date until then. A scheduled Worker could process them every hour.</li>
             <li><strong>Email isn't verified.</strong> Anyone can sign up with an @sdsu.edu address or RedID that isn't taken yet. Production would verify the email or use SDSU single sign-on.</li>
             <li><strong>Log-out doesn't end the token.</strong> Log-in tokens last 7 days, and logging out only clears the browser. Ending every session means changing the signing secret.</li>

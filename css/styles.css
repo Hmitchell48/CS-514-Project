@@ -1650,6 +1650,12 @@ table.data code { font-size: 0.9em; }
 .booker .slot.open.is-locked .slot-body { background: #f3f6f5; border: 1px dashed #c3d3cd; color: #8aa39a; font-weight: 400; }
 .booker .slot.mine .slot-body { background: var(--ink); color: #fff; }
 .booker .slot.mine button.slot-body:hover { background: var(--scarlet); }
+
+/* Open play: someone's booking that others can join */
+.booker .slot.joinable .slot-body { background: #e9eefa; border-color: #b9c7e8; color: #2c4a8a; font-weight: 600; }
+.booker .slot.joinable button.slot-body:hover { background: #2c4a8a; border-color: #2c4a8a; color: #fff; }
+.booker .slot.joinable.is-joined .slot-body { background: #2c4a8a; border-color: #2c4a8a; color: #fff; }
+.booker .slot.joinable.is-picked .slot-body { box-shadow: 0 0 0 3px rgba(44, 74, 138, 0.3); }
 .booker .slot.booked .slot-body { background: var(--scarlet-tint); color: var(--scarlet-dark); }
 .booker .slot.event .slot-body { background: var(--event); color: var(--event-ink); }
 .booker .slot.is-open-event .slot-body { box-shadow: inset 0 0 0 2px #d9a21b; }
@@ -1661,6 +1667,7 @@ table.data code { font-size: 0.9em; }
 .booker .swatch.picked { background: var(--field); }
 .booker .swatch.mine { background: var(--ink); }
 .booker .swatch.booked { background: var(--scarlet-tint); border: 1px solid #e9b9c1; }
+.booker .swatch.joinable { background: #e9eefa; border: 1px solid #b9c7e8; }
 .booker .swatch.event { background: var(--event); border: 1px solid #e8cf7f; }
 .booker .swatch.open-event { background: var(--event); border: 2px solid #d9a21b; }
 .booker .club-note { margin-top: var(--s-3); }
@@ -1685,6 +1692,25 @@ table.data code { font-size: 0.9em; }
 .pick-note { font-size: var(--step--1); color: var(--ink-soft); line-height: 1.45; }
 .pick .btn { margin-top: var(--s-1); }
 .pick-clear { display: block; margin: var(--s-2) auto 0; font-size: var(--step--1); }
+.pick.is-join.is-active { border-top-color: #2c4a8a; }
+.join-count { margin: 0 0 var(--s-2); color: #2c4a8a; font-size: 1.15rem; font-weight: 700; }
+.join-count:focus { outline: none; }
+.pick-choice { margin: 0 0 var(--s-2); padding: 0; border: 0; }
+.pick-choice legend { margin-bottom: 0.4rem; padding: 0; font-size: 0.8rem; font-weight: 700; color: var(--ink-soft); }
+.pick-choice label {
+  display: flex;
+  gap: 0.6rem;
+  align-items: flex-start;
+  margin-bottom: 0.4rem;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  cursor: pointer;
+}
+.pick-choice label:has(input:checked) { border-color: var(--field); background: var(--field-tint); }
+.pick-choice input { margin: 0.2rem 0 0; accent-color: var(--field); }
+.pick-choice strong { display: block; font-size: 0.95rem; }
+.pick-choice small { display: block; color: var(--ink-soft); font-size: 0.82rem; line-height: 1.35; }
 
 .booker .next-up {
   display: block;
@@ -1713,6 +1739,8 @@ table.data code { font-size: 0.9em; }
 .booker .reservation-list .what > span { color: var(--ink-soft); font-size: 0.9rem; }
 .booker .reservation-list .actions { margin-top: var(--s-1); }
 .booker .badge.booked { background: var(--ink); color: #fff; }
+.booker .badge.joined { background: #2c4a8a; color: #fff; }
+.booker .reservation-list .what > .open-play-line { color: #2c4a8a; font-weight: 600; }
 
 /* Medium screens: the right panel moves under the schedule */
 @media (max-width: 1179px) {
@@ -1754,6 +1782,14 @@ table.data code { font-size: 0.9em; }
   .pick.is-active .btn { grid-column: 2; grid-row: 1 / span 2; width: auto; margin: 0; padding: 0.75rem 1.6rem; }
   .pick.is-active .pick-clear { grid-column: 1 / -1; margin: 0; justify-self: start; }
   .booker-app.has-pick { padding-bottom: 9rem; }
+  .pick.is-active .join-count { grid-column: 1; margin: 0; font-size: 1rem; }
+  .pick.is-active .pick-note.is-key { display: block; grid-column: 1 / -1; margin: 0; }
+  /* The private/open choice becomes two small buttons across the bar */
+  .pick.is-active .pick-choice { grid-column: 1 / -1; display: flex; gap: 0.5rem; margin: 0.25rem 0; }
+  .pick.is-active .pick-choice legend,
+  .pick.is-active .pick-choice small { display: none; }
+  .pick.is-active .pick-choice label { flex: 1; margin: 0; padding: 0.4rem 0.6rem; align-items: center; }
+  .pick.is-active .pick-choice ~ .btn { grid-row: 1 / span 2; }
 }
 
 @media (max-width: 860px) {
