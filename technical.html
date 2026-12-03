@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;800&family=Source+Sans+3:ital,wght@0,400;0,600;0,700;1,400&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/styles.css?v=7">
+  <link rel="stylesheet" href="css/styles.css?v=8">
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -65,7 +65,7 @@
           <div class="linkout">
             <div>
               <p class="label">CourtConnect technical document (PDF)</p>
-              <p class="url">10 pages: schema, business rules, implementation and SQL, testing, screenshots</p>
+              <p class="url">11 pages: schema, business rules, implementation and SQL, testing, screenshots</p>
             </div>
             <a class="btn" href="docs/CourtConnect-Technical.pdf">Download PDF</a>
           </div>
@@ -197,7 +197,7 @@
             <li><strong>Bookable hours and capacity.</strong> A booking must fall inside a <code>facility_schedules</code> window, and overlapping active reservations can't exceed the facility's <code>capacity</code>. Outside the windows, spaces are first come, first served.</li>
             <li><strong>Check-in window.</strong> A student checks in from 15 minutes before the slot until it ends, which fills <code>check_in_time</code>.</li>
             <li><strong>No-show penalties.</strong> A reservation not checked in by the end of its slot becomes <code>no-show</code>, which adds a <code>penalties</code> row and recounts <code>no_show_count</code>. One no-show sets the user to <code>warned</code> and locks them out of reserving for 7 days through <code>suspended_until</code>; three set them to <code>banned</code>.</li>
-            <li><strong>Club events.</strong> A space can't be reserved during a club or organization event held there.</li>
+            <li><strong>Club events.</strong> A space can't be reserved during a club or organization event held there. For now organizations don't book through the app: they contact the CourtConnect team, and we add the reservation and its <code>events</code> row. An event with <code>is_public_join</code> set, like a philanthropy tournament, shows on the schedule as one anyone can join.</li>
             <li><strong>Safety quiz.</strong> A user must have <code>safety_quiz_passed</code> before booking.</li>
           </ul>
         </section>
@@ -218,7 +218,7 @@
           <h3>How a booking moves through the system</h3>
           <ol>
             <li>The student signs in on the booking page. The API checks the password against the stored hash and returns a signed log-in token.</li>
-            <li>To show the schedule, the page asks the API for one day. The API counts that day's reservations per slot and returns the counts along with any club events.</li>
+            <li>To show the schedule, the page asks the API for one day. The API counts that day's reservations per slot and returns the counts along with any club events: who is hosting, the event's title, and whether anyone can join.</li>
             <li>When the student reserves a slot, the page sends the space, date and time with the token. The API checks the rules and inserts the reservation, or returns an error code that the page turns into a message.</li>
             <li>At the court, the student checks in, which fills <code>check_in_time</code>. A booking that ends without one is marked as a no-show the next time that student uses the app.</li>
           </ol>
@@ -280,8 +280,8 @@ CREATE INDEX reservations_slot ON reservations (facility_id, start_time);</code>
           </table></div>
 
           <h3>Key queries</h3>
-          <p><strong>A day's schedule.</strong> One query returns every active reservation that day, with the club name when it belongs to an event. The API then counts students per slot and lists event slots separately, which is what the schedule colors show.</p>
-<pre><code>SELECT f.code, r.start_time, r.end_time, o.name AS org
+          <p><strong>A day's schedule.</strong> One query returns every active reservation that day, with the organization, event title and <code>is_public_join</code> when it belongs to an event. The API then counts students per slot and lists event slots separately, which is what the schedule colors show.</p>
+<pre><code>SELECT f.code, r.start_time, r.end_time, o.name AS org, e.title, e.is_public_join
 FROM reservations r
 JOIN facilities f ON f.facility_id = r.facility_id
 LEFT JOIN events e ON e.reservation_id = r.reservation_id
@@ -322,13 +322,13 @@ RETURNING reservation_id</code></pre>
           </ul>
 
           <h3>Sample data</h3>
-          <p><code>api/scripts/build-seed.mjs</code> writes the sample data from <code>js/facilities.js</code>. A typical run creates 28 facilities across 5 venues with 236 weekly bookable windows, 56 users (two demo log-ins plus sample students and club contacts), 4 organizations, 20 club events, about 500 reservations over the past and coming week, and the penalties for the sample no-shows. Dates are relative to the day the seed runs, so the schedule always has realistic activity, and a seeded random generator makes the same day produce the same bookings every time. Only the demo accounts can log in; every other seeded account gets a random password.</p>
+          <p><code>api/scripts/build-seed.mjs</code> writes the sample data from <code>js/facilities.js</code>. A typical run creates 28 facilities across 5 venues with 236 weekly bookable windows, 60 users (two demo log-ins plus sample students and organization contacts), 8 made-up organizations (six clubs, a fraternity and a sorority), about 40 events over the past week and the next four, including club practices, a Spikeball open session and two philanthropy tournaments anyone can join, about 480 reservations over the past and coming week, and the penalties for the sample no-shows. Dates are relative to the day the seed runs, so the schedule always has realistic activity, and a seeded random generator makes the same day produce the same bookings every time. Only the demo accounts can log in; every other seeded account gets a random password.</p>
         </section>
 
         <section id="testing">
           <h2>Testing</h2>
           <p>The test script <code>api/test/api-test.mjs</code> runs the real API code against the real <code>schema.sql</code> and seed data, in a local SQLite database that stands in for D1. It moves the clock forward to test check-in windows and no-shows, and inserts rows directly with SQL to show the database constraints hold even without the API. Anyone can rerun it with <code>npm test</code> in the <code>api</code> folder (Node 22 or later, no Cloudflare account needed).</p>
-          <p>All 36 tests pass. The log-in rate limit is a Cloudflare feature, so it isn't covered locally.</p>
+          <p>All 37 tests pass. The log-in rate limit is a Cloudflare feature, so it isn't covered locally.</p>
           <div class="table-wrap"><table class="data">
             <thead><tr><th scope="col">Area</th><th scope="col">Scenario</th><th scope="col">Expected</th><th scope="col">Result</th></tr></thead>
             <tbody>
@@ -352,6 +352,7 @@ RETURNING reservation_id</code></pre>
               <tr><td>Reserving</td><td>Reserve a space that doesn&#x27;t exist</td><td>400 not-reservable</td><td>Pass: 400 not-reservable</td></tr>
               <tr><td>Reserving</td><td>Second student reserves the same 1-person slot</td><td>409 slot-taken</td><td>Pass: 409 slot-taken</td></tr>
               <tr><td>Reserving</td><td>Reserve a slot during a club event</td><td>400 not-reservable</td><td>Pass: 400 not-reservable</td></tr>
+              <tr><td>Events</td><td>Day schedule shows an event anyone can join</td><td>The event's org, title and open = true</td><td>Pass: 200, Upsilon Chi Eta: Volleyball philanthropy tournament, open=true</td></tr>
               <tr><td>Security</td><td>Student B cancels student A&#x27;s reservation</td><td>409 too-late (row not touched)</td><td>Pass: 409 too-late, A&#x27;s status=booked</td></tr>
               <tr><td>Cancelling</td><td>Cancel your own booking before it starts</td><td>200, status cancelled</td><td>Pass: 200, cancelled</td></tr>
               <tr><td>Cancelling</td><td>Book a different slot that day after cancelling</td><td>200 booked (cancelled booking frees the day)</td><td>Pass: 200, booked</td></tr>
@@ -376,7 +377,7 @@ RETURNING reservation_id</code></pre>
           <h2>Limitations &amp; future work</h2>
           <ul>
             <li><strong>Fixed 2-hour slots.</strong> Every space uses the same 2-hour slots. Shorter sessions often make more sense, for example 1 hour for pool lanes and racquetball courts. That would mean a slot length per facility in <code>js/facilities.js</code>; the database already stores exact start and end times, so the tables wouldn't change.</li>
-            <li><strong>No admin or club screens yet.</strong> Club events and organizations come from the seed data. A club view for posting events and an admin view for managing facilities, lifting bans and reviewing penalties are next.</li>
+            <li><strong>No admin or club screens yet.</strong> An organization that wants an event on the schedule contacts the CourtConnect team, and we add its reservation and event to the database; the sample events in the seed data stand in for these. Next are a club view where organizations post and promote their own events, a way for students to start pickup games anyone can join, and an admin view for managing facilities, lifting bans and reviewing penalties.</li>
             <li><strong>No-shows are processed when the student returns.</strong> A missed booking becomes a no-show the next time that student opens the app, which is enough to enforce the rules but leaves reports out of date until then. A scheduled Worker could process them every hour.</li>
             <li><strong>Email isn't verified.</strong> Anyone can sign up with an @sdsu.edu address or RedID that isn't taken yet. Production would verify the email or use SDSU single sign-on.</li>
             <li><strong>Log-out doesn't end the token.</strong> Log-in tokens last 7 days, and logging out only clears the browser. Ending every session means changing the signing secret.</li>
@@ -399,12 +400,22 @@ RETURNING reservation_id</code></pre>
           </div>
           <div class="split">
             <figure>
-              <a href="images/booking-pick.png" target="_blank" rel="noopener"><img class="diagram" src="images/booking-pick.png" alt="The Aztec Recreation Center schedule for Tuesday: each court's 2-hour slots marked Open, Taken, Walk-up or Event, with Court 1 at 3 pm picked and a Lock it in button in the side panel" width="1440" height="1000" loading="lazy"></a>
+              <a href="images/booking-pick.png" target="_blank" rel="noopener"><img class="diagram" src="images/booking-pick.png" alt="The Aztec Recreation Center schedule for Friday: each court's 2-hour slots marked Open, Taken, Walk-up or Join in, with Court 1 at 3 pm picked and a Lock it in button in the side panel" width="1440" height="1000" loading="lazy"></a>
               <figcaption>3. Pick an open slot. Taken slots, walk-up hours and club events can't be booked.</figcaption>
             </figure>
             <figure>
               <a href="images/booking-check-in.png" target="_blank" rel="noopener"><img class="diagram" src="images/booking-check-in.png" alt="The schedule with a Time to check in card for Court 1, 5 pm to 7 pm, showing how long check-in stays open and a Check in button" width="1440" height="1000" loading="lazy"></a>
               <figcaption>4. Check in from 15 minutes before the slot until it ends, or it counts as a no-show.</figcaption>
+            </figure>
+          </div>
+          <div class="split">
+            <figure>
+              <a href="images/booking-events.png" target="_blank" rel="noopener"><img class="diagram" src="images/booking-events.png" alt="The ARC schedule for Friday with a Basketball Club practice on Court 2 marked Event and a sorority volleyball tournament on Court 3 marked Join in, each described under the court name" width="1440" height="1000" loading="lazy"></a>
+              <figcaption>5. Club events from the <code>events</code> table. Gold slots are held for the organization; a bold outline and "Join in" mean <code>is_public_join</code> is set.</figcaption>
+            </figure>
+            <figure>
+              <a href="images/booking-checked-in.png" target="_blank" rel="noopener"><img class="diagram" src="images/booking-checked-in.png" alt="The booking page after checking in: a You're checked in card with the check-in time, and the reservation marked Checked in" width="1440" height="1000" loading="lazy"></a>
+              <figcaption>6. After check-in, <code>check_in_time</code> is saved and the booking shows as checked in.</figcaption>
             </figure>
           </div>
         </section>

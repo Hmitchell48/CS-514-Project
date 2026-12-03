@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;800&family=Source+Sans+3:ital,wght@0,400;0,600;0,700;1,400&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/styles.css?v=7">
+  <link rel="stylesheet" href="css/styles.css?v=8">
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -70,8 +70,8 @@
               <tbody>
                 <tr><td><code>api/schema.sql</code></td><td>The DDL: all seven tables, their CHECK constraints, foreign keys and indexes.</td></tr>
                 <tr><td><code>api/src/index.js</code></td><td>The API, a Cloudflare Worker. Sign-up, log-in, the safety quiz, the day schedule, reserving, cancelling, check-in and no-show processing, with every SQL query it runs.</td></tr>
-                <tr><td><code>api/scripts/build-seed.mjs</code></td><td>Generates the sample data: facilities and their bookable windows, demo accounts, students, club events and a week of reservations.</td></tr>
-                <tr><td><code>api/test/api-test.mjs</code></td><td>36 automated tests of the API and the database constraints.</td></tr>
+                <tr><td><code>api/scripts/build-seed.mjs</code></td><td>Generates the sample data: facilities and their bookable windows, demo accounts, students, made-up organizations and their events, and a week of reservations.</td></tr>
+                <tr><td><code>api/test/api-test.mjs</code></td><td>37 automated tests of the API and the database constraints.</td></tr>
                 <tr><td><code>js/facilities.js</code></td><td>The facility list, hours and booking rules. The booking page, the API and the seed script all read this one file.</td></tr>
                 <tr><td><code>js/booking.js</code>, <code>book.html</code></td><td>The booking page: sign-up, quiz, the schedule, reserving and check-in.</td></tr>
                 <tr><td>The other <code>.html</code> files, <code>css/</code>, <code>images/</code>, <code>docs/</code></td><td>This project website and the technical PDF.</td></tr>
@@ -118,7 +118,7 @@
                 <tr><td>Queries (<code>api/src/index.js</code>)</td><td>Hudson Mitchell and Yosef Pilip, AI-assisted</td><td>D1 (SQLite) has no stored procedures, so the rules are enforced by constraints and by single SQL statements in the API, such as the capacity-checked insert.</td></tr>
                 <tr><td>Sample data (<code>api/scripts/build-seed.mjs</code>)</td><td>Hudson Mitchell and Yosef Pilip, AI-assisted</td><td>Generated from the shared facility list.</td></tr>
                 <tr><td>Booking page (<code>js/booking.js</code>, <code>js/facilities.js</code>)</td><td>Riley Kenela, Hudson Mitchell and Yosef Pilip, AI-assisted</td><td>Riley added check-in times and the next-reservation card; Yosef the full-page layout, sign-up and safety quiz.</td></tr>
-                <tr><td>Tests (<code>api/test/api-test.mjs</code>)</td><td>Riley Kenela, AI-assisted</td><td>36 tests, all passing.</td></tr>
+                <tr><td>Tests (<code>api/test/api-test.mjs</code>)</td><td>Riley Kenela, AI-assisted</td><td>37 tests, all passing.</td></tr>
                 <tr><td>Project website</td><td>AI-assisted</td><td>Layout and styling generated with AI assistance, content written by the team.</td></tr>
               </tbody>
             </table>

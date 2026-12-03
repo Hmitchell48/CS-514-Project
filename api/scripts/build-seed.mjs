@@ -188,15 +188,50 @@ function addUser(name, email, role, password) {
 var dev = addUser("Dev Tester", "dev@sdsu.edu", "student", hashPassword(DEMO_PASSWORD));
 addUser("Second Tester", "dev2@sdsu.edu", "student", hashPassword(DEMO_PASSWORD));
 
+// Organizations and their events. There's no club screen yet: an org contacts
+// the CourtConnect team and we add the event to the database, which is what
+// these rows stand in for. All of these organizations are made up for the demo.
+// Each event repeats weekly on `days` (0 = Sunday), or with `once`, happens
+// only on the next such day. `open` means any student can join
+// (events.is_public_join).
 var CLUBS = [
-  { name: "Spikeball Club", spaceId: "ens-700-field", day: 2, slots: [13], contact: "Riley Spike" },
-  { name: "Volleyball Club", spaceId: "arc-court-1", day: 2, slots: [17, 19], contact: "Jordan Setter" },
-  { name: "Swim Club", spaceId: "aq-competition-pool", day: 3, slots: [17], contact: "Morgan Lane" },
-  { name: "Soccer Club", spaceId: "rec-field", day: 4, slots: [17, 19], contact: "Alex Keeper" }
+  { name: "Spikeball Club", category: "club", contact: "Riley Spike", events: [
+    { title: "Open session", spaceId: "ens-700-field", days: [2], slots: [13], open: true,
+      description: "Bring a friend or come solo. Nets and balls provided." }] },
+  { name: "Volleyball Club", category: "club", contact: "Jordan Setter", events: [
+    { title: "Practice", spaceId: "arc-court-1", days: [2], slots: [17, 19], open: false,
+      description: "Weekly practice for club members." }] },
+  { name: "Swim Club", category: "club", contact: "Morgan Lane", events: [
+    { title: "Practice", spaceId: "aq-competition-pool", days: [3], slots: [17], open: false,
+      description: "Coached workout for club members." }] },
+  { name: "Soccer Club", category: "club", contact: "Alex Keeper", events: [
+    { title: "Practice", spaceId: "rec-field", days: [4], slots: [17, 19], open: false,
+      description: "Weekly practice for club members." }] },
+  { name: "Basketball Club", category: "club", contact: "Devin Baker", events: [
+    { title: "Practice", spaceId: "arc-court-2", days: [1, 3, 5], slots: [19], open: false,
+      description: "Practice for club members." }] },
+  { name: "Tennis Club", category: "club", contact: "Casey Lobb", events: [
+    { title: "Practice", spaceId: "tennis-court-1", days: [0], slots: [13, 15], open: false,
+      description: "Weekly practice for club members." }] },
+  { name: "Omicron Psi Tau", category: "fraternity", contact: "Marcus Hill", events: [
+    { title: "Flag football philanthropy tournament", spaceId: "rec-field", days: [6], slots: [9, 11], once: true, open: true,
+      description: "7-on-7 teams, all students welcome. Proceeds go to a local food bank." }] },
+  { name: "Upsilon Chi Eta", category: "sorority", contact: "Sofia Reyes", events: [
+    { title: "Volleyball philanthropy tournament", spaceId: "arc-court-3", days: [5], slots: [17, 19], once: true, open: true,
+      description: "Teams of six, all students welcome. Proceeds go to a children's hospital." }] }
 ];
 CLUBS.forEach(function (club, i) {
   club.orgId = i + 1;
-  club.user = addUser(club.contact, club.name.toLowerCase().replace(/\s+/g, "") + "@sdsu.edu", "club", hashPassword(unknownPassword()));
+  club.user = addUser(club.contact, club.name.toLowerCase().replace(/[^a-z]+/g, "") + "@sdsu.edu", "club", hashPassword(unknownPassword()));
+  club.events.forEach(function (event) {
+    var space = spaceByCode[event.spaceId];
+    if (!space) throw new Error(club.name + ": no space " + event.spaceId);
+    event.days.forEach(function (day) {
+      event.slots.forEach(function (slot) {
+        if (!rules.isOpenOn(space, day, slot)) throw new Error(club.name + ": " + space.name + " is closed at " + slot + ":00 on day " + day);
+      });
+    });
+  });
 });
 
 // Sample students can't log in: one random password, thrown away.
@@ -242,21 +277,27 @@ function addReservation(user, space, start, end, picked) {
   return row;
 }
 
-// Club events first, so students book around them.
+// Club events first, so students book around them. A one-time event goes on
+// the next matching day, 1 to 7 days from today, so it's always in the
+// bookable week.
 var events = [];
 for (var d = -HISTORY_DAYS; d < EVENT_WEEKS * 7; d++) {
   var dateKey = addDays(today, d);
   CLUBS.forEach(function (club) {
-    if (weekday(dateKey) !== club.day) return;
-    var space = spaceByCode[club.spaceId];
-    var start = at(dateKey, Math.min.apply(null, club.slots));
-    var end = at(dateKey, Math.max.apply(null, club.slots) + SLOT_HOURS);
-    var picked = end <= now || start <= now
-      ? { status: "checked-in", checkIn: addMinutes(start, -10) }
-      : { status: "booked", checkIn: null };
-    var row = addReservation(club.user, space, start, end, picked);
-    eventBlocks.push({ facilityId: space.facilityId, start: start, end: end });
-    events.push([row.id, club.orgId, club.name + " practice", "Weekly " + club.name.toLowerCase() + " session.", 0]);
+    club.events.forEach(function (event) {
+      if (event.days.indexOf(weekday(dateKey)) === -1) return;
+      if (event.once && (d < 1 || d > 7 || event.done)) return;
+      event.done = true;
+      var space = spaceByCode[event.spaceId];
+      var start = at(dateKey, Math.min.apply(null, event.slots));
+      var end = at(dateKey, Math.max.apply(null, event.slots) + SLOT_HOURS);
+      var picked = end <= now || start <= now
+        ? { status: "checked-in", checkIn: addMinutes(start, -10) }
+        : { status: "booked", checkIn: null };
+      var row = addReservation(club.user, space, start, end, picked);
+      eventBlocks.push({ facilityId: space.facilityId, start: start, end: end });
+      events.push([row.id, club.orgId, event.title, event.description, event.open ? 1 : 0]);
+    });
   });
 }
 
@@ -327,7 +368,7 @@ var sql = [
       return [r.id, r.user.userId, r.facilityId, r.start, r.end, r.checkIn, r.status, r.createdAt];
     })),
   insert("organizations", ["org_id", "name", "category", "contact_user_id"],
-    CLUBS.map(function (c) { return [c.orgId, c.name, "club", c.user.userId]; })),
+    CLUBS.map(function (c) { return [c.orgId, c.name, c.category, c.user.userId]; })),
   insert("events", ["reservation_id", "org_id", "title", "description", "is_public_join"], events),
   penalties.length ? insert("penalties", ["user_id", "reservation_id", "issued_at", "reason"], penalties) : ""
 ].filter(Boolean).join("\n\n") + "\n";

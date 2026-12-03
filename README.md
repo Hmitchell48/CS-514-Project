@@ -104,7 +104,7 @@ The repo is public, so nothing in it may grant access to anything.
 
 - Search for `[TODO` to find content that still needs writing.
 - Image spots that still need a picture are `<div class="placeholder">` boxes. Swap one for an `<img>` and put the file in `images/`. Name headshots `first-last.jpg` and use `class="headshot"`.
-- Every page loads `css/styles.css?v=7`. After changing the stylesheet, bump the number in all eight pages so browsers don't keep the old copy.
+- Every page loads `css/styles.css?v=8`. After changing the stylesheet, bump the number in all eight pages so browsers don't keep the old copy.
 - The header and footer are copied into every page. If you change the nav, change it in all eight files.
 - The technical PDF link expects `docs/CourtConnect-Technical.pdf` and the slides PDF `docs/CourtConnect-Slides.pdf`. To rebuild the slides PDF, open `slides.html` in Chrome and print to PDF (the page sets one slide per page).
 

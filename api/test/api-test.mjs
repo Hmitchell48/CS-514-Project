@@ -175,6 +175,14 @@ if (ev.length) {
   check("Reserving", "Reserve a slot during a club event", "400 not-reservable", describe(r), r.status === 400 && r.data.error === "not-reservable");
 }
 
+// Events on the schedule
+const openEv = q("SELECT f.code, r.start_time, e.title, o.name FROM events e JOIN reservations r ON r.reservation_id = e.reservation_id JOIN facilities f ON f.facility_id = r.facility_id JOIN organizations o ON o.org_id = e.org_id WHERE e.is_public_join = 1 AND r.start_time > ? AND r.status <> 'cancelled' ORDER BY r.start_time LIMIT 1", D2);
+if (openEv.length) {
+  r = await call("GET", "/api/day?date=" + openEv[0].start_time.slice(0, 10), null, B);
+  const shown = r.data.events && r.data.events[openEv[0].code + "|" + +openEv[0].start_time.slice(11, 13)];
+  check("Events", "Day schedule shows an event anyone can join", "the event's org, title and open = true", describe(r) + (shown ? ", " + shown.org + ": " + shown.title + ", open=" + shown.open : ", not shown"), r.status === 200 && !!shown && shown.org === openEv[0].name && shown.title === openEv[0].title && shown.open === true);
+}
+
 // Cancelling
 r = await call("POST", "/api/reservations/" + resA.id + "/cancel", null, B);
 check("Security", "Student B cancels student A's reservation", "409 too-late (row not touched)", describe(r) + ", A's status=" + q("SELECT status FROM reservations WHERE reservation_id=?", +resA.id)[0].status, r.status === 409 && q("SELECT status FROM reservations WHERE reservation_id=?", +resA.id)[0].status === "booked");

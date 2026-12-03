@@ -1652,6 +1652,7 @@ table.data code { font-size: 0.9em; }
 .booker .slot.mine button.slot-body:hover { background: var(--scarlet); }
 .booker .slot.booked .slot-body { background: var(--scarlet-tint); color: var(--scarlet-dark); }
 .booker .slot.event .slot-body { background: var(--event); color: var(--event-ink); }
+.booker .slot.is-open-event .slot-body { box-shadow: inset 0 0 0 2px #d9a21b; }
 .booker .slot.walkup .slot-body { background: transparent; border: 1px dashed #c6d0cc; color: var(--ink-soft); }
 
 /* Key */
@@ -1661,6 +1662,8 @@ table.data code { font-size: 0.9em; }
 .booker .swatch.mine { background: var(--ink); }
 .booker .swatch.booked { background: var(--scarlet-tint); border: 1px solid #e9b9c1; }
 .booker .swatch.event { background: var(--event); border: 1px solid #e8cf7f; }
+.booker .swatch.open-event { background: var(--event); border: 2px solid #d9a21b; }
+.booker .club-note { margin-top: var(--s-3); }
 .booker .swatch.walkup { border: 1px dashed #9fb0aa; }
 .booker .swatch.closed { background: #e3e8e6; }
 
@@ -1762,6 +1765,7 @@ table.data code { font-size: 0.9em; }
   .booker-filters { position: static; max-height: none; overflow: visible; }
   .booker-filters .legend { display: none; }
   .booker-filters .legend,
+  .booker-filters .club-note,
   .booker-filters .panel-title:last-of-type { display: none; }
   .venue-list {
     display: flex;
