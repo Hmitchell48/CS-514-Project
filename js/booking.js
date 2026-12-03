@@ -275,9 +275,13 @@
       return request("POST", "/api/reservations/" + encodeURIComponent(reservationId) + "/check-in");
     },
 
-    // Open-play sessions the student has joined: [{ id, facilityId, date, slot, going }]
+    // Open-play sessions the student has joined: [{ id, facilityId, date, slot, going }].
+    // An API deployed before open play has no such route; that means none.
     listJoins: function () {
-      return request("GET", "/api/joins");
+      return request("GET", "/api/joins").catch(function (error) {
+        if (error.code === "not-found") return [];
+        throw error;
+      });
     },
 
     join: function (user, reservationId) {
@@ -383,6 +387,7 @@
     dateKey: toKey(new Date()),
     taken: {},
     open: {},     // open-play sessions that day: { slotKey: { id, going } }
+    openPlayLive: false, // does the API support open play yet?
     events: {},
     mine: [],
     joined: [],   // open-play sessions the student has joined
@@ -743,6 +748,9 @@
     ]).then(function (loaded) {
       if (state.user !== user) return;
       state.taken = loaded[0].taken;
+      // An API deployed before open play sends no `open`; the page then
+      // works as before and doesn't offer open play.
+      state.openPlayLive = !!loaded[0].open;
       state.open = loaded[0].open || {};
       // An API deployed before event titles sends just the club's name.
       state.events = {};
@@ -1218,7 +1226,7 @@
     pickBox.appendChild(facts);
 
     // Private or open play, for spaces where others can join.
-    if (space.openPlay) {
+    if (space.openPlay && state.openPlayLive) {
       var choice = el("fieldset", "pick-choice");
       choice.appendChild(el("legend", "", "Who can join?"));
       [
