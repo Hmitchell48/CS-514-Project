@@ -309,7 +309,7 @@ RETURNING reservation_id</code></pre>
           <ol>
             <li>Set each one's status to <code>no-show</code>.</li>
             <li>Insert a <code>penalties</code> row for it, skipped if one already exists for that reservation, so a no-show is never counted twice.</li>
-            <li>Recount the student's no-show penalties into <code>no_show_count</code>. At 3 or more, set <code>status</code> to <code>banned</code>; otherwise set it to <code>warned</code> and set <code>suspended_until</code> to 7 days from now.</li>
+            <li>Recount the student's no-show penalties into <code>no_show_count</code>. At 3 or more, set <code>status</code> to <code>banned</code>; otherwise set it to <code>warned</code> and set <code>suspended_until</code> to 7 days after the missed slot ended, so the lockout lasts a week however long the student takes to open the app again.</li>
           </ol>
           <p>Reserving then refuses a banned student, or one whose <code>suspended_until</code> hasn't passed.</p>
 
@@ -353,6 +353,7 @@ RETURNING reservation_id</code></pre>
               <tr><td>Reserving</td><td>Second student reserves the same 1-person slot</td><td>409 slot-taken</td><td>Pass: 409 slot-taken</td></tr>
               <tr><td>Reserving</td><td>Reserve a slot during a club event</td><td>400 not-reservable</td><td>Pass: 400 not-reservable</td></tr>
               <tr><td>Events</td><td>Day schedule shows an event anyone can join</td><td>The event's org, title and open = true</td><td>Pass: 200, Upsilon Chi Eta: Volleyball philanthropy tournament, open=true</td></tr>
+              <tr><td>Events</td><td>Event from 6 pm to 8 pm, which doesn't line up with the slots</td><td>Shown on the 5 pm and 7 pm slots</td><td>Pass: shown on both</td></tr>
               <tr><td>Security</td><td>Student B cancels student A&#x27;s reservation</td><td>409 too-late (row not touched)</td><td>Pass: 409 too-late, A&#x27;s status=booked</td></tr>
               <tr><td>Cancelling</td><td>Cancel your own booking before it starts</td><td>200, status cancelled</td><td>Pass: 200, cancelled</td></tr>
               <tr><td>Cancelling</td><td>Book a different slot that day after cancelling</td><td>200 booked (cancelled booking frees the day)</td><td>Pass: 200, booked</td></tr>
@@ -364,6 +365,7 @@ RETURNING reservation_id</code></pre>
               <tr><td>No-shows</td><td>Open the app again (no-show already processed)</td><td>still 1 penalty (no duplicates)</td><td>Pass: penalties=1</td></tr>
               <tr><td>No-shows</td><td>Three missed bookings</td><td>no_show_count 3, user banned</td><td>Pass: no_show_count=3, banned</td></tr>
               <tr><td>No-shows</td><td>Banned student tries to reserve</td><td>403 banned</td><td>Pass: 403 banned</td></tr>
+              <tr><td>No-shows</td><td>Missed slot noticed 5 days later</td><td>Locked out until 7 days after the slot ended</td><td>Pass</td></tr>
               <tr><td>Constraints</td><td>INSERT a second active reservation for the same student and day</td><td>rejected by reservations_one_per_day</td><td>Pass: Rejected: UNIQUE index reservations_one_per_day</td></tr>
               <tr><td>Constraints</td><td>INSERT a reservation that ends before it starts</td><td>rejected by CHECK (end_time &gt; start_time)</td><td>Pass: Rejected: CHECK constraint failed</td></tr>
               <tr><td>Constraints</td><td>INSERT a reservation with an unknown status</td><td>rejected by CHECK on status</td><td>Pass: Rejected: CHECK constraint failed</td></tr>

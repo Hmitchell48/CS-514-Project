@@ -14,6 +14,24 @@
   var LOCKOUT_DAYS = 7;                   // booking lockout after a no-show
   var BAN_AFTER_NO_SHOWS = 3;             // no-shows that end an account's booking
 
+  // ---------- Clock ----------
+  // Every booking time is San Diego wall-clock time, whatever timezone the
+  // visitor's device is in. The page, the API and the seed all read "now" here.
+  var TIME_ZONE = "America/Los_Angeles";
+
+  // 'YYYY-MM-DD HH:MM' right now in San Diego.
+  function nowLocal() {
+    var parts = {};
+    new Intl.DateTimeFormat("en-US", {
+      timeZone: TIME_ZONE,
+      year: "numeric", month: "2-digit", day: "2-digit",
+      hour: "2-digit", minute: "2-digit", hourCycle: "h23"
+    }).formatToParts(new Date()).forEach(function (part) {
+      parts[part.type] = part.value;
+    });
+    return parts.year + "-" + parts.month + "-" + parts.day + " " + parts.hour + ":" + parts.minute;
+  }
+
   // ---------- Safety quiz ----------
   // Every student passes it once before their first booking. The API checks
   // the answers; the page uses `why` to explain a wrong one.
@@ -148,6 +166,8 @@
     CHECK_IN_EARLY_MINUTES: CHECK_IN_EARLY_MINUTES,
     LOCKOUT_DAYS: LOCKOUT_DAYS,
     BAN_AFTER_NO_SHOWS: BAN_AFTER_NO_SHOWS,
+    TIME_ZONE: TIME_ZONE,
+    nowLocal: nowLocal,
     QUIZ: QUIZ,
     VENUES: VENUES,
     isOpenOn: isOpenOn,

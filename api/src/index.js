@@ -29,8 +29,8 @@ var HISTORY_DAYS = rules.HISTORY_DAYS;
 var CHECK_IN_EARLY_MINUTES = rules.CHECK_IN_EARLY_MINUTES;
 var LOCKOUT_DAYS = rules.LOCKOUT_DAYS;
 var BAN_AFTER_NO_SHOWS = rules.BAN_AFTER_NO_SHOWS;
+var nowLocal = rules.nowLocal; // 'YYYY-MM-DD HH:MM' right now in San Diego
 
-var TIME_ZONE = "America/Los_Angeles";
 var SESSION_DAYS = 7;
 var PBKDF2_ITERATIONS = 100000; // the most Workers allows
 var MIN_SECRET_LENGTH = 32;
@@ -99,19 +99,6 @@ async function limitAuth(request, env) {
 // ---------- Local time ----------
 function pad(n) {
   return n < 10 ? "0" + n : "" + n;
-}
-
-// 'YYYY-MM-DD HH:MM' right now in San Diego.
-function nowLocal() {
-  var parts = {};
-  new Intl.DateTimeFormat("en-US", {
-    timeZone: TIME_ZONE,
-    year: "numeric", month: "2-digit", day: "2-digit",
-    hour: "2-digit", minute: "2-digit", hourCycle: "h23"
-  }).formatToParts(new Date()).forEach(function (part) {
-    parts[part.type] = part.value;
-  });
-  return parts.year + "-" + parts.month + "-" + parts.day + " " + parts.hour + ":" + parts.minute;
 }
 
 // Local time strings do arithmetic as if they were UTC, which keeps it simple
@@ -330,10 +317,13 @@ async function getDay(url, env) {
   result.results.forEach(function (row) {
     var start = +row.start_time.slice(11, 13);
     if (row.org) {
-      var end = +row.end_time.slice(11, 13);
       var event = { org: row.org, title: row.title, open: row.is_public_join === 1 };
       SLOTS.forEach(function (slot) {
-        if (slot >= start && slot + SLOT_HOURS <= end) events[row.code + "|" + slot] = event;
+        // Any overlap blocks the slot: the same test reserve() uses, so an
+        // event that doesn't line up with the slots still shows on each one.
+        if (slotTime(dateKey, slot) < row.end_time && slotTime(dateKey, slot + SLOT_HOURS) > row.start_time) {
+          events[row.code + "|" + slot] = event;
+        }
       });
     } else {
       var key = row.code + "|" + start;
@@ -371,17 +361,23 @@ async function submitQuiz(request, env) {
 // BAN_AFTER_NO_SHOWS of them is a ban. Runs whenever the student loads their
 // reservations or books, so nothing has to run on a timer.
 //
+// Penalties and the lockout are dated from when the missed slot ended, not
+// from when this runs, so a student who doesn't open the app for a few days
+// isn't locked out for longer.
+//
 // The statements go in one D1 batch, which commits all of them or none (D1's
 // form of a transaction), so a penalty is never written without its no-show.
 // Returns the user row as it stands afterwards.
 async function markNoShows(env, user) {
   var now = nowLocal();
   var missed = await env.DB.prepare(
-    "SELECT reservation_id FROM reservations " +
+    "SELECT reservation_id, end_time FROM reservations " +
     "WHERE user_id = ? AND status = 'booked' AND end_time <= ? " +
-    "AND reservation_id NOT IN (SELECT reservation_id FROM events)"
+    "AND reservation_id NOT IN (SELECT reservation_id FROM events) " +
+    "ORDER BY end_time"
   ).bind(user.user_id, now).all();
   if (!missed.results.length) return user;
+  var lastMissed = missed.results[missed.results.length - 1].end_time;
 
   var statements = [];
   missed.results.forEach(function (row) {
@@ -392,7 +388,7 @@ async function markNoShows(env, user) {
     statements.push(env.DB.prepare(
       "INSERT INTO penalties (user_id, reservation_id, issued_at, reason) " +
       "SELECT ?1, ?2, ?3, 'no-show' WHERE NOT EXISTS (SELECT 1 FROM penalties WHERE reservation_id = ?2)"
-    ).bind(user.user_id, row.reservation_id, now));
+    ).bind(user.user_id, row.reservation_id, row.end_time));
   });
   statements.push(env.DB.prepare(
     "UPDATE users SET " +
@@ -402,7 +398,7 @@ async function markNoShows(env, user) {
     "  suspended_until = CASE WHEN (SELECT COUNT(*) FROM penalties WHERE user_id = ?1 AND reason LIKE 'no-show%' COLLATE NOCASE) >= ?2 " +
     "    THEN NULL ELSE ?3 END " +
     "WHERE user_id = ?1 RETURNING *"
-  ).bind(user.user_id, BAN_AFTER_NO_SHOWS, addMinutes(now, LOCKOUT_DAYS * 24 * 60)));
+  ).bind(user.user_id, BAN_AFTER_NO_SHOWS, addMinutes(lastMissed, LOCKOUT_DAYS * 24 * 60)));
 
   var results = await env.DB.batch(statements);
   return results[results.length - 1].results[0];

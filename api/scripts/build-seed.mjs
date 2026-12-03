@@ -18,7 +18,7 @@ import { fileURLToPath } from "node:url";
 
 var require = createRequire(import.meta.url);
 var rules = require("../../js/facilities.js");
-var { SLOTS, SLOT_HOURS, DAYS_AHEAD, HISTORY_DAYS, VENUES } = rules;
+var { SLOTS, SLOT_HOURS, DAYS_AHEAD, HISTORY_DAYS, BAN_AFTER_NO_SHOWS, VENUES, nowLocal } = rules;
 
 var OUT = fileURLToPath(new URL("../seed.sql", import.meta.url));
 var LOCAL_DEMO_PASSWORD = "courtconnect-dev";
@@ -66,17 +66,6 @@ function hashPassword(password) {
   var salt = randomBytes(16);
   var hash = pbkdf2Sync(password, salt, 100000, 32, "sha256");
   return "pbkdf2$100000$" + salt.toString("base64") + "$" + hash.toString("base64");
-}
-
-// 'YYYY-MM-DD HH:MM' in San Diego, matching the Worker.
-function nowLocal() {
-  var parts = {};
-  new Intl.DateTimeFormat("en-US", {
-    timeZone: "America/Los_Angeles",
-    year: "numeric", month: "2-digit", day: "2-digit",
-    hour: "2-digit", minute: "2-digit", hourCycle: "h23"
-  }).formatToParts(new Date()).forEach(function (p) { parts[p.type] = p.value; });
-  return parts.year + "-" + parts.month + "-" + parts.day + " " + parts.hour + ":" + parts.minute;
 }
 
 function toMs(local) {
@@ -391,7 +380,8 @@ var sql = [
   insert("users",
     ["user_id", "sdsu_red_id", "email", "full_name", "password_hash", "role", "status", "safety_quiz_passed", "no_show_count", "created_at"],
     users.map(function (u) {
-      return [u.userId, u.redId, u.email, u.name, u.hash, u.role, u.noShows ? "warned" : "active", 1, u.noShows, addDays(today, -30) + " 09:00"];
+      var status = u.noShows >= BAN_AFTER_NO_SHOWS ? "banned" : u.noShows ? "warned" : "active";
+      return [u.userId, u.redId, u.email, u.name, u.hash, u.role, status, 1, u.noShows, addDays(today, -30) + " 09:00"];
     })),
   insert("facilities", ["facility_id", "code", "name", "type", "location_area", "capacity", "is_active"], facilityRows),
   insert("facility_schedules", ["facility_id", "day_of_week", "bookable_start", "bookable_end"], scheduleRows),

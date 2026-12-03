@@ -232,6 +232,19 @@ check("No-shows", "Three missed bookings", "no_show_count 3, user banned", "no_s
 r = await call("POST", "/api/reservations", { spaceId: freeCourt, date: day(5), slot: freeSlot(day(5)) }, Dt);
 check("No-shows", "Banned student tries to reserve", "403 banned", describe(r), r.status === 403 && r.data.error === "banned");
 
+// The lockout runs 7 days from the end of the missed slot, even when the
+// student only opens the app days later.
+setNow(day(0) + "T18:30");
+const late = await newStudent("Test Student K", 11);
+await call("POST", "/api/quiz", { answers: QUIZ_RIGHT }, late.data.token);
+const sK = freeSlot(D1);
+await call("POST", "/api/reservations", { spaceId: freeCourt, date: D1, slot: sK }, late.data.token);
+setNow(day(6) + "T12:00");
+await call("GET", "/api/reservations", null, late.data.token);
+const wantUntil = day(8) + " " + String(sK + 2).padStart(2, "0") + ":00";
+const userK = q("SELECT suspended_until FROM users WHERE email='test11@sdsu.edu'")[0];
+check("No-shows", "Missed slot noticed 5 days later", "locked out until 7 days after the slot ended (" + wantUntil + ")", "until " + userK.suspended_until, userK.suspended_until === wantUntil);
+
 // ---------- Open play ----------
 setNow(day(0) + "T18:30");
 const D5 = day(5), D6 = day(6);
@@ -312,6 +325,17 @@ r = await call("POST", "/api/reservations/" + sess.id + "/join", null, J);
 check("Open play", "Session ends; joiners never checked in", "no penalty for joiners", "penalties for F: " + fPen, fPen === 0);
 check("Open play", "Join after the session has ended", "409 not-joinable", describe(r), r.status === 409 && r.data.error === "not-joinable");
 setNow(day(0) + "T18:30");
+
+// ---------- Events that don't line up with the slots ----------
+// A 6 pm to 8 pm event overlaps both the 5 pm and 7 pm slots. Reserving
+// refuses both, so the day schedule has to show the event on both.
+q("INSERT INTO users (email, full_name, password_hash, role) VALUES ('offslot@sdsu.edu', 'Off Slot', 'x', 'club')");
+q("INSERT INTO organizations (name, category, contact_user_id) VALUES ('Off-slot Club', 'club', (SELECT user_id FROM users WHERE email = 'offslot@sdsu.edu'))");
+const offRes = q("INSERT INTO reservations (user_id, facility_id, start_time, end_time, status) VALUES ((SELECT user_id FROM users WHERE email = 'offslot@sdsu.edu'), (SELECT facility_id FROM facilities WHERE code = ?), ?, ?, 'booked') RETURNING reservation_id", freeCourt, D3 + " 18:00", D3 + " 20:00")[0].reservation_id;
+q("INSERT INTO events (reservation_id, org_id, title) VALUES (?, (SELECT org_id FROM organizations WHERE name = 'Off-slot Club'), 'Scrimmage')", offRes);
+r = await call("GET", "/api/day?date=" + D3);
+const off17 = r.data.events[freeCourt + "|17"], off19 = r.data.events[freeCourt + "|19"];
+check("Events", "Event from 6 pm to 8 pm, which doesn't line up with the slots", "shown on the 5 pm and 7 pm slots", "5 pm: " + (off17 ? off17.org : "not shown") + ", 7 pm: " + (off19 ? off19.org : "not shown"), !!off17 && !!off19 && off17.org === "Off-slot Club" && off19.org === "Off-slot Club");
 
 // ---------- Database constraints (directly in SQL, bypassing the API) ----------
 function sqlFails(sql, ...args) { try { sqlite.prepare(sql).run(...args); return "accepted"; } catch (e) { return e.message; } }

@@ -58,6 +58,16 @@
     return n < 10 ? "0" + n : "" + n;
   }
 
+  // Right now on the San Diego clock, which is what the API and every slot
+  // time use. It comes back as a Date whose local fields (getHours and so on)
+  // read as San Diego wall time, the same way slotStart() and fromKey() build
+  // their Dates, so they compare correctly in any timezone.
+  function currentTime() {
+    var local = shared.nowLocal(); // 'YYYY-MM-DD HH:MM'
+    return new Date(+local.slice(0, 4), +local.slice(5, 7) - 1, +local.slice(8, 10),
+      +local.slice(11, 13), +local.slice(14, 16), new Date().getSeconds());
+  }
+
   function toKey(date) {
     return date.getFullYear() + "-" + pad(date.getMonth() + 1) + "-" + pad(date.getDate());
   }
@@ -118,11 +128,11 @@
   }
 
   function hasStarted(dateKey, slot) {
-    return new Date() >= slotStart(dateKey, slot);
+    return currentTime() >= slotStart(dateKey, slot);
   }
 
   function inBookingRange(dateKey) {
-    var today = toKey(new Date());
+    var today = toKey(currentTime());
     return dateKey >= today && dateKey < addDays(today, DAYS_AHEAD);
   }
 
@@ -133,13 +143,13 @@
   }
 
   function canCheckIn(reservation) {
-    var now = new Date();
+    var now = currentTime();
     return now >= checkInOpens(reservation) && now < slotEnd(reservation.date, reservation.slot);
   }
 
   // A booking that ends without a check-in reads as a no-show.
   function statusOf(reservation) {
-    if (reservation.status === "booked" && new Date() >= slotEnd(reservation.date, reservation.slot)) {
+    if (reservation.status === "booked" && currentTime() >= slotEnd(reservation.date, reservation.slot)) {
       return "no-show";
     }
     return reservation.status;
@@ -239,7 +249,8 @@
       return Promise.resolve();
     },
 
-    // The questions, without the answers.
+    // The questions and options for the form. The API checks the answers
+    // (they're in js/facilities.js too, which is fine for a safety quiz).
     getQuiz: function () {
       return Promise.resolve(QUIZ.map(function (item) {
         return { question: item.question, options: item.options };
@@ -276,12 +287,8 @@
     },
 
     // Open-play sessions the student has joined: [{ id, facilityId, date, slot, going }].
-    // An API deployed before open play has no such route; that means none.
     listJoins: function () {
-      return request("GET", "/api/joins").catch(function (error) {
-        if (error.code === "not-found") return [];
-        throw error;
-      });
+      return request("GET", "/api/joins");
     },
 
     join: function (user, reservationId) {
@@ -384,15 +391,15 @@
     kind: "all",
     query: "",
     openOnly: false,
-    dateKey: toKey(new Date()),
+    dateKey: toKey(currentTime()),
     taken: {},
     open: {},     // open-play sessions that day: { slotKey: { id, going } }
-    openPlayLive: false, // does the API support open play yet?
     events: {},
     mine: [],
     joined: [],   // open-play sessions the student has joined
     picked: null, // { spaceId, slot, dateKey, openPlay }: the open slot waiting to be locked in
-    joinPick: null // { spaceId, slot, dateKey }: the open-play session shown in the panel
+    joinPick: null, // { spaceId, slot, dateKey }: the open-play session shown in the panel
+    loaded: false   // has the schedule loaded at least once since signing in?
   };
 
   // ---------- Sign-up, log-in and quiz ----------
@@ -691,6 +698,9 @@
     state.joined = [];
     state.picked = null;
     state.joinPick = null;
+    state.loaded = false;
+    // Rebuild the quiz next time, so the next student doesn't see these answers.
+    quizLoaded = false;
     write(SESSION_KEY, null);
     toast("");
     showGate("login");
@@ -737,38 +747,38 @@
   }
 
   // ---------- Loading data ----------
+  // Loads the selected day, the student's reservations and joined sessions,
+  // then redraws. A response that comes back after the student has signed out
+  // or picked another day is dropped, so a slow one can't overwrite a newer one.
   function refresh() {
     var user = state.user;
-    if (!inBookingRange(state.dateKey)) state.dateKey = toKey(new Date());
+    if (!inBookingRange(state.dateKey)) state.dateKey = toKey(currentTime());
+    var dateKey = state.dateKey;
     if (!results.textContent) results.textContent = "Loading the schedule...";
     return Promise.all([
-      api.getDay(state.dateKey),
+      api.getDay(dateKey),
       api.listReservations(),
       api.listJoins()
     ]).then(function (loaded) {
-      if (state.user !== user) return;
+      if (state.user !== user || state.dateKey !== dateKey) return;
       state.taken = loaded[0].taken;
-      // An API deployed before open play sends no `open`; the page then
-      // works as before and doesn't offer open play.
-      state.openPlayLive = !!loaded[0].open;
       state.open = loaded[0].open || {};
-      // An API deployed before event titles sends just the club's name.
-      state.events = {};
-      Object.keys(loaded[0].events || {}).forEach(function (key) {
-        var event = loaded[0].events[key];
-        state.events[key] = typeof event === "string" ? { org: event, title: "", open: false } : event;
-      });
+      state.events = loaded[0].events || {};
       state.mine = loaded[1];
       state.joined = loaded[2];
+      state.loaded = true;
       render();
     }).catch(function (error) {
-      if (state.user !== user) return;
+      if (state.user !== user || state.dateKey !== dateKey) return;
       if (!error.code) console.error(error);
       if (error.code === "signed-out") {
         signOut(messageFor(error));
-      } else {
-        toast(messageFor(error), true);
+        return;
       }
+      toast(messageFor(error), true);
+      // Redraw from the last data that loaded, so a button left disabled
+      // ("Locking it in...") by the change that came before works again.
+      if (state.loaded) render();
     });
   }
 
@@ -796,7 +806,8 @@
 
   function hasOpenSlot(space, dayReservation) {
     return SLOTS.some(function (slot) {
-      return slotView(space, slot, dayReservation).kind === "open";
+      var kind = slotView(space, slot, dayReservation).kind;
+      return kind === "open" || kind === "open is-picked";
     });
   }
 
@@ -837,9 +848,13 @@
     return null;
   }
 
+  // The space's name, or its ID if js/facilities.js no longer lists it.
+  function spaceName(spaceId) {
+    return spaceIndex[spaceId] ? spaceIndex[spaceId].name : spaceId;
+  }
+
   function describe(reservation) {
-    var space = spaceIndex[reservation.facilityId];
-    return space.name + ", " + formatDate(reservation.date) + ", " + formatSlot(reservation.slot);
+    return spaceName(reservation.facilityId) + ", " + formatDate(reservation.date) + ", " + formatSlot(reservation.slot);
   }
 
   function slotSelector(spaceId, slot) {
@@ -847,7 +862,7 @@
   }
 
   function renderDays() {
-    var today = toKey(new Date());
+    var today = toKey(currentTime());
     dayPicker.textContent = "";
     for (var i = 0; i < DAYS_AHEAD; i++) {
       var dateKey = addDays(today, i);
@@ -957,7 +972,7 @@
     // Someone else's open-play session: shows how many are going, and opens
     // the join panel. No names are shown.
     var session = state.open[key];
-    if (session && slotEnd(dateKey, slot) > new Date()) {
+    if (session && slotEnd(dateKey, slot) > currentTime()) {
       var joined = isJoined(session.id);
       var chosen = isJoinPicked(space.id, slot);
       return {
@@ -978,6 +993,11 @@
 
     var text = space.spots > 1 ? left + " left" : "Open";
     if (dayReservation) return { kind: "open is-locked", text: text };
+    // Going to open play at the same time somewhere else: the API refuses
+    // that booking (time-conflict), so don't offer it.
+    if (joinedAt(dateKey, slot)) {
+      return { kind: "open is-locked", text: text, detail: "You're going to open play then" };
+    }
     var picked = isPicked(space.id, slot);
     return {
       kind: picked ? "open is-picked" : "open",
@@ -1152,7 +1172,7 @@
 
     var notes = [];
     if (dayReservation) {
-      notes.push("You've used your one reservation for " + dayName + ": " + spaceIndex[dayReservation.facilityId].name +
+      notes.push("You've used your one reservation for " + dayName + ": " + spaceName(dayReservation.facilityId) +
         ", " + formatSlot(dayReservation.slot) + ". Cancel it to pick a different slot.");
     }
     note.textContent = notes.join(" ");
@@ -1226,7 +1246,7 @@
     pickBox.appendChild(facts);
 
     // Private or open play, for spaces where others can join.
-    if (space.openPlay && state.openPlayLive) {
+    if (space.openPlay) {
       var choice = el("fieldset", "pick-choice");
       choice.appendChild(el("legend", "", "Who can join?"));
       [
@@ -1261,14 +1281,19 @@
       lock.disabled = true;
       lock.textContent = "Locking it in...";
       var picked = state.picked;
+      // The pick is cleared only once the booking succeeds, before the redraw.
+      // If it fails, the pick and its Lock it in button are drawn again.
+      var booking = api.reserve(state.user, picked.spaceId, picked.dateKey, picked.slot, picked.openPlay)
+        .then(function (reservation) {
+          state.picked = null;
+          return reservation;
+        });
       run(
-        api.reserve(state.user, picked.spaceId, picked.dateKey, picked.slot, picked.openPlay),
+        booking,
         "Locked in: " + space.name + ", " + formatDate(picked.dateKey) + ", " + formatSlot(picked.slot) + "." +
           (picked.openPlay ? " It's open play, so others can join." : ""),
         "#booking-next-title"
-      ).then(function () {
-        state.picked = null;
-      });
+      );
     });
     pickBox.appendChild(lock);
     var clear = button("link-button pick-clear", "Choose a different time");
@@ -1309,14 +1334,19 @@
     var pick = state.joinPick;
     if (!pick || pick.dateKey !== state.dateKey || !spaceIndex[pick.spaceId]) return null;
     var session = state.open[slotKey(pick.spaceId, pick.slot)];
-    return session && slotEnd(pick.dateKey, pick.slot) > new Date() ? pick : null;
+    return session && slotEnd(pick.dateKey, pick.slot) > currentTime() ? pick : null;
   }
 
   // Already booked, or going to another session, at the same time that day?
   function busyAt(dateKey, slot, exceptId) {
     return state.mine.some(function (reservation) {
       return reservation.date === dateKey && reservation.slot === slot && statusOf(reservation) !== "cancelled";
-    }) || state.joined.some(function (session) {
+    }) || joinedAt(dateKey, slot, exceptId);
+  }
+
+  // Going to an open-play session (other than exceptId) at that time?
+  function joinedAt(dateKey, slot, exceptId) {
+    return state.joined.some(function (session) {
       return session.id !== exceptId && session.date === dateKey && session.slot === slot;
     });
   }
@@ -1389,7 +1419,7 @@
   }
 
   function renderMine() {
-    var cutoff = addDays(toKey(new Date()), -HISTORY_DAYS);
+    var cutoff = addDays(toKey(currentTime()), -HISTORY_DAYS);
     var labels = { "booked": "Booked", "checked-in": "Checked in", "no-show": "No-show" };
     var shown = state.mine.filter(function (reservation) {
       return reservation.date >= cutoff && spaceIndex[reservation.facilityId];
@@ -1433,6 +1463,7 @@
         var checkIn = button("btn btn-sm", "Check in");
         checkIn.setAttribute("aria-label", "Check in: " + describe(reservation));
         checkIn.addEventListener("click", function () {
+          checkIn.disabled = true;
           run(api.checkIn(state.user, reservation.id), "Checked in: " + describe(reservation) + ".");
         });
         actions.appendChild(checkIn);
@@ -1485,7 +1516,7 @@
   var renderedNext = ""; // "reservationId|phase" of what the card is showing
 
   function nextReservation() {
-    var now = new Date();
+    var now = currentTime();
     var next = null;
     state.mine.forEach(function (reservation) {
       var status = statusOf(reservation);
@@ -1514,14 +1545,14 @@
   }
 
   function relativeDay(dateKey) {
-    var today = toKey(new Date());
+    var today = toKey(currentTime());
     if (dateKey === today) return "Today";
     if (dateKey === addDays(today, 1)) return "Tomorrow";
     return formatDate(dateKey);
   }
 
   function nextStatus(reservation, phase) {
-    var now = new Date();
+    var now = currentTime();
     if (phase === "checked-in") {
       var when = reservation.checkInTime ? "Checked in at " + formatTime(new Date(reservation.checkInTime)) : "You're checked in";
       return when + ". Your slot ends at " + formatHour(reservation.slot + SLOT_HOURS) + ".";
