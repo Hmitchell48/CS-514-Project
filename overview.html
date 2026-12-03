@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;800&family=Source+Sans+3:ital,wght@0,400;0,600;0,700;1,400&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/styles.css?v=7">
+  <link rel="stylesheet" href="css/styles.css?v=8">
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -58,7 +58,7 @@
       <div class="content">
         <section id="what">
           <h2>What it does</h2>
-          <p>CourtConnect puts every athletic space at SDSU in one reservation system: basketball, volleyball, pickleball, tennis and racquetball courts, turf fields and pool lanes. Spaces that run on a class schedule or are drop-in only, like the group fitness studios, weight room, climbing wall and bowling lanes, stay off the booking list. Students book a 2-hour slot, show up, and check in. Clubs and organizations can book larger spaces for events and post them to a shared events feed.</p>
+          <p>CourtConnect puts every athletic space at SDSU in one reservation system: basketball, volleyball, pickleball, tennis and racquetball courts, turf fields and pool lanes. Spaces that run on a class schedule or are drop-in only, like the group fitness studios, weight room, climbing wall and bowling lanes, stay off the booking list. Students book a 2-hour slot, show up, and check in. Club and organization events show on the same schedule, so you can see where clubs are playing and which events anyone can join.</p>
         </section>
 
         <section id="start">
@@ -84,13 +84,13 @@
 
         <section id="orgs">
           <h2>Clubs &amp; organizations</h2>
-          <p>Clubs, fraternities, sororities and other student orgs can reserve larger spaces, like a full field or gym, for events without going through the school directly.</p>
-          <p>Orgs can also post and promote events on the app, for example "Spikeball Club hosting a session at 1 pm on ENS 700 Field." That turns CourtConnect into a light events and discovery feed on top of the booking system.</p>
+          <p>Clubs, fraternities, sororities and other student orgs can hold a court, field or pool for an event. For now, an org contacts the CourtConnect team with the space, time and details, and we add the event to the schedule. The space is then held for the org, and students can't book over it.</p>
+          <p>Events show on the schedule in gold with who is hosting, for example "Volleyball Club: Practice, 5 pm to 9 pm." Events marked anyone can join, like a sorority's volleyball tournament or a fraternity's flag football tournament, get a bold outline and say "Join in," so the schedule doubles as a way to find events and clubs. Next, orgs will post and promote their own events, and students will be able to start pickup games of their own.</p>
         </section>
 
         <section id="database">
           <h2>Database design</h2>
-          <p>Seven tables hold everything. Users make reservations for facilities; each facility has weekly bookable hours; organizations post events, each held on one reservation; and no-shows are recorded as penalties.</p>
+          <p>Seven tables hold everything. Users make reservations for facilities; each facility has weekly bookable hours; organizations host events, each held on one reservation; and no-shows are recorded as penalties.</p>
 
           <figure>
             <a href="images/erd.png" target="_blank" rel="noopener"><img class="diagram" src="images/erd.png" alt="CourtConnect entity-relationship diagram showing the users, facilities, facility_schedules, reservations, organizations, events and penalties tables and the keys that link them" width="2224" height="1280"></a>

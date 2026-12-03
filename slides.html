@@ -321,10 +321,10 @@
       <p class="kicker">The booking page</p>
       <h2>Open, taken, walk-up or club event</h2>
       <div class="row">
-        <div style="flex:1.6"><img class="shot" src="images/booking-pick.png" alt="The booking schedule for the ARC courts with a slot picked and a Volleyball Club event" width="1440" height="1000"></div>
+        <div style="flex:1.6"><img class="shot" src="images/booking-pick.png" alt="The ARC schedule for a Friday with Court 1 at 3 pm picked and two club events marked Join in" width="1440" height="1000"></div>
         <ul class="points" style="font-size:28px">
           <li>Pick a day, a venue and a slot. The panel on the right confirms it.</li>
-          <li>Club events show on the same schedule, like the Volleyball Club on Court 1.</li>
+          <li>Club events show on the same schedule, like the Basketball Club's practice on Court 2.</li>
           <li>Search by sport or court, or filter to courts, pools or fields.</li>
         </ul>
       </div>
@@ -348,12 +348,15 @@
     <!-- 8. Clubs -->
     <section class="slide" aria-label="Clubs and organizations">
       <p class="kicker">Clubs &amp; organizations</p>
-      <h2>Events without the email chain</h2>
-      <ul class="points lead">
-        <li>Clubs, fraternities and sororities reserve larger spaces, like a full field, for events.</li>
-        <li>Each event is tied to a reservation, so it holds the space like any other booking.</li>
-        <li>Events show up for every student, which turns the schedule into a way to find clubs to join.</li>
-      </ul>
+      <h2>Events on the same schedule</h2>
+      <div class="row">
+        <ul class="points" style="font-size:28px">
+          <li>For now, clubs, fraternities and sororities contact our team, and we add the event.</li>
+          <li>Each event holds a reservation, so students can't book over it.</li>
+          <li>"Join in" marks club events anyone can join, like a philanthropy tournament.</li>
+        </ul>
+        <div style="flex:1.6"><img class="shot" src="images/booking-events.png" alt="The ARC schedule on a Friday with a Basketball Club practice and a sorority volleyball tournament marked Join in" width="1440" height="1000"></div>
+      </div>
     </section>
 
     <!-- 9. Database -->
@@ -365,7 +368,7 @@
         <ul class="points" style="font-size:26px">
           <li><b>users</b> make <b>reservations</b> for <b>facilities</b></li>
           <li><b>facility_schedules</b> hold each facility's weekly bookable hours</li>
-          <li><b>organizations</b> post <b>events</b>, each held on one reservation</li>
+          <li><b>organizations</b> host <b>events</b>, each held on one reservation</li>
           <li>No-shows are recorded as <b>penalties</b></li>
         </ul>
       </div>
@@ -396,12 +399,12 @@
       <p class="kicker">Testing &amp; security</p>
       <h2>Checked against the real schema</h2>
       <div class="stats tests">
-        <div class="stat"><b>36</b><span>automated tests, all passing</span></div>
+        <div class="stat"><b>37</b><span>automated tests, all passing</span></div>
         <div class="stat"><b>5</b><span>bad inserts the database itself rejects</span></div>
         <div class="stat"><b>4</b><span>attacks tried: SQL injection, forged tokens</span></div>
       </div>
       <ul class="points">
-        <li>Tests run the real API against the real schema: sign-up, quiz, reserving, the daily limit, cancelling, check-in and no-shows.</li>
+        <li>Tests run the real API against the real schema: sign-up, quiz, reserving, the daily limit, club events, cancelling, check-in and no-shows.</li>
         <li>Security review: hashed passwords, signed log-in tokens, bound SQL parameters and rate limits.</li>
         <li>The page, the API and the seed data all read the same facility list, so they can't drift apart.</li>
       </ul>
@@ -425,9 +428,9 @@
       <p class="kicker">What's next</p>
       <h2>From bookings to a campus community</h2>
       <ul class="points lead">
-        <li>Clubs post and promote their own events.</li>
-        <li>Pickup games any student on campus can join.</li>
-        <li>Fraternities and sororities reserve spaces for big events without long email chains to the school.</li>
+        <li>A club view, so organizations post and promote their own events instead of contacting us.</li>
+        <li>Students start their own pickup games that anyone on campus can join.</li>
+        <li>Fraternities and sororities reserve spaces for big events themselves, with no email chain to the school.</li>
         <li>Confirm tennis and racquetball court counts with SDSU before a real launch.</li>
       </ul>
       <p class="soft" style="margin-top:auto">Thank you. Questions?</p>

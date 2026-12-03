@@ -297,13 +297,13 @@ async function logIn(request, env) {
 }
 
 // taken:  { "<space code>|<slot>": students holding it }
-// events: { "<space code>|<slot>": organization name }
+// events: { "<space code>|<slot>": { org, title, open } }, open = any student can join
 async function getDay(url, env) {
   var dateKey = url.searchParams.get("date");
   if (!isDateKey(dateKey)) throw new ApiError(400, "bad-request");
 
   var result = await env.DB.prepare(
-    "SELECT f.code, r.start_time, r.end_time, o.name AS org " +
+    "SELECT f.code, r.start_time, r.end_time, o.name AS org, e.title, e.is_public_join " +
     "FROM reservations r " +
     "JOIN facilities f ON f.facility_id = r.facility_id " +
     "LEFT JOIN events e ON e.reservation_id = r.reservation_id " +
@@ -317,8 +317,9 @@ async function getDay(url, env) {
     var start = +row.start_time.slice(11, 13);
     if (row.org) {
       var end = +row.end_time.slice(11, 13);
+      var event = { org: row.org, title: row.title, open: row.is_public_join === 1 };
       SLOTS.forEach(function (slot) {
-        if (slot >= start && slot + SLOT_HOURS <= end) events[row.code + "|" + slot] = row.org;
+        if (slot >= start && slot + SLOT_HOURS <= end) events[row.code + "|" + slot] = event;
       });
     } else {
       var key = row.code + "|" + start;

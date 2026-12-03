@@ -716,7 +716,12 @@
     ]).then(function (loaded) {
       if (state.user !== user) return;
       state.taken = loaded[0].taken;
-      state.events = loaded[0].events;
+      // An API deployed before event titles sends just the club's name.
+      state.events = {};
+      Object.keys(loaded[0].events || {}).forEach(function (key) {
+        var event = loaded[0].events[key];
+        state.events[key] = typeof event === "string" ? { org: event, title: "", open: false } : event;
+      });
       state.mine = loaded[1];
       render();
     }).catch(function (error) {
@@ -888,8 +893,14 @@
     var key = slotKey(space.id, slot);
     if (!isOpen(space, dateKey, slot)) return { kind: "closed", text: "Closed" };
 
-    var org = state.events[key];
-    if (org) return { kind: "event", text: "Event", detail: org };
+    var event = state.events[key];
+    if (event) {
+      return {
+        kind: event.open ? "event is-open-event" : "event",
+        text: event.open ? "Join in" : "Event",
+        detail: eventName(event) + (event.open ? ", anyone can join" : "")
+      };
+    }
     if (isWalkup(slot)) return { kind: "walkup", text: "Walk-up" };
 
     var started = hasStarted(dateKey, slot);
@@ -924,22 +935,29 @@
     };
   }
 
-  // "Volleyball Club, 5 pm to 9 pm" for each club event in the space that day.
-  // Back-to-back slots held by the same club read as one event.
+  // "Basketball Club: Practice", or just the club when there's no title.
+  function eventName(event) {
+    return event.title ? event.org + ": " + event.title : event.org;
+  }
+
+  // "Volleyball Club: Practice, 5 pm to 9 pm" for each event in the space that
+  // day, plus "anyone can join" for open ones. One event that covers
+  // back-to-back slots reads as one line.
   function eventSummary(space) {
     var runs = [];
     SLOTS.forEach(function (slot) {
-      var org = isOpen(space, state.dateKey, slot) && state.events[slotKey(space.id, slot)];
+      var event = isOpen(space, state.dateKey, slot) && state.events[slotKey(space.id, slot)];
       var last = runs[runs.length - 1];
-      if (!org) return;
-      if (last && last.org === org && last.end === slot) {
+      if (!event) return;
+      if (last && last.event.org === event.org && last.event.title === event.title && last.end === slot) {
         last.end = slot + SLOT_HOURS;
       } else {
-        runs.push({ org: org, start: slot, end: slot + SLOT_HOURS });
+        runs.push({ event: event, start: slot, end: slot + SLOT_HOURS });
       }
     });
     return runs.map(function (run) {
-      return run.org + ", " + formatHour(run.start) + " to " + formatHour(run.end);
+      return eventName(run.event) + ", " + formatHour(run.start) + " to " + formatHour(run.end) +
+        (run.event.open ? ", anyone can join" : "");
     }).join(" · ");
   }
 
